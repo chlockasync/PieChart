@@ -2,17 +2,17 @@
    Firestore uses owner-private personal collections and member-only approved food and activity libraries.
    No private key belongs in a GitHub Pages app. An administrator manually provisions
    the initial two membership documents through Firebase Console. */
-import {firebaseConfig} from './firebase-config.js?v=0.1.114';
-import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending} from './piechart-db-sync.mjs?v=0.1.114';
+import {firebaseConfig} from './firebase-config.js?v=0.1.115';
+import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange} from './piechart-db-sync.mjs?v=0.1.115';
 
 const listeners=new Set();
 const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',
-  foods:[],activityLibrary:[],favorites:{foods:{},activities:{}},favoritesLoaded:false,favoritesFromCache:true,favoritesPending:false,activityLibraryLoaded:false,activityLibraryFromCache:true,activityLibraryPending:false,foodsFromCache:false,pending:false,online:navigator.onLine,
+  foods:[],activityLibrary:[],measureTypes:[...DEFAULT_MEASURE_TYPES],measureTypesLoaded:false,measureTypesError:'',measureTypesPending:false,favorites:{foods:{},activities:{}},favoritesLoaded:false,favoritesFromCache:true,favoritesPending:false,activityLibraryLoaded:false,activityLibraryFromCache:true,activityLibraryPending:false,foodsFromCache:false,pending:false,online:navigator.onLine,
   weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},details:{},targetsLoaded:false,targetsFromCache:true,
   weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,
   weightsPending:false,watersPending:false,foodEntriesPending:false,activityDaysPending:false,stepDaysPending:false,targetsPending:false,initialRemoteFoods:false,graphRevision:0,graphChange:null,libraryRevision:0};
 let app,auth,db,sdkAuth,sdkStore;
-let stopMember=null,stopFoods=null,stopActivityLibrary=null,stopFavorites=null,stopWeights=null,stopWaters=null,stopFoodEntries=null,stopActivities=null,stopSteps=null,stopTargets=null;
+let stopMeasureTypes=null,stopMember=null,stopFoods=null,stopActivityLibrary=null,stopFavorites=null,stopWeights=null,stopWaters=null,stopFoodEntries=null,stopActivities=null,stopSteps=null,stopTargets=null;
 let authEpoch=0;
 let dataStreamEpoch=0;
 const inFlightWrites=new Set();
@@ -91,8 +91,9 @@ function broadcast({graphDates=null,graphKind='',graphAll=false,library=false}={
 function setMode(mode,error=''){state.mode=mode;state.error=error;broadcast();}
 function stopAccountSubscriptions(){
   dataStreamEpoch++; // Invalidates any callbacks already queued before unsubscribe.
-  for(const stop of [stopFoods,stopActivityLibrary,stopFavorites,stopWeights,stopWaters,
+  for(const stop of [stopMeasureTypes,stopFoods,stopActivityLibrary,stopFavorites,stopWeights,stopWaters,
     stopFoodEntries,stopActivities,stopSteps,stopTargets])try{stop?.()}catch{}
+  stopMeasureTypes=null;
   stopFoods=stopActivityLibrary=stopFavorites=stopWeights=stopWaters=stopFoodEntries=stopActivities=stopSteps=stopTargets=null;
 }
 function stopSubscriptions(){
@@ -103,6 +104,7 @@ function stopSubscriptions(){
 
 function clearAccount(){
   sharedFoods=[];sharedActivities=[];privateDocumentMaps.clear();
+  state.measureTypes=[...DEFAULT_MEASURE_TYPES];state.measureTypesLoaded=false;state.measureTypesError='';state.measureTypesPending=false;
   state.uid='';state.displayName='';state.email='';state.foods=[];state.activityLibrary=[];state.favorites={foods:{},activities:{}};state.favoritesLoaded=false;state.favoritesFromCache=true;state.favoritesPending=false;state.activityLibraryLoaded=false;state.activityLibraryFromCache=true;state.activityLibraryPending=false;state.foodsFromCache=false;state.weights=[];
   state.waters=[];state.foodEntries=[];state.activityDays=[];state.stepDays=[];state.noomDays=[];state.targets={};state.details={};state.targetsLoaded=false;state.targetsFromCache=true;
   state.weightsLoaded=false;state.watersLoaded=false;state.foodEntriesLoaded=false;state.activityDaysLoaded=false;state.stepDaysLoaded=false;state.privatePending=false;
@@ -273,6 +275,25 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       else if(metadataChanged)broadcast();
     },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
 }
+function watchMeasureTypes(epoch,streamEpoch){
+  stopMeasureTypes=sdkStore.onSnapshot(sdkStore.doc(db,'sharedSettings','measureTypes'),{includeMetadataChanges:true},snapshot=>{
+    if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
+    if(snapshot.exists()||!snapshot.metadata.fromCache){
+      state.measureTypes=resolveMeasureTypes(snapshot.exists()?snapshot.data().overrides:{});
+      state.measureTypesLoaded=true;
+    }
+    state.measureTypesPending=snapshot.metadata.hasPendingWrites;
+    state.measureTypesError='';broadcast();
+  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.measureTypesError=friendly(error);broadcast();}});
+}
+function changeMeasureType(oldName,newName){
+  requireMembership();
+  if(!state.measureTypesLoaded||state.measureTypesError)throw new Error('Shared measure types are not available.');
+  const overrides=measureTypeChange(state.measureTypes,oldName,newName);
+  if(!Object.keys(overrides).length)return false;
+  trackWrite(sdkStore.setDoc(sdkStore.doc(db,'sharedSettings','measureTypes'),{overrides},{merge:true}),error=>{state.measureTypesError=error;broadcast();});
+  return true;
+}
 function watchFoods(uid,epoch){
   const streamEpoch=dataStreamEpoch;
   stopFoods=sdkStore.onSnapshot(sdkStore.collection(db,'approvedFoods'),{includeMetadataChanges:true},snapshot=>{
@@ -299,6 +320,7 @@ function watchFoods(uid,epoch){
   },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
   watchPersonal(uid,epoch,streamEpoch);
   watchFavorites(uid,epoch,streamEpoch);
+  watchMeasureTypes(epoch,streamEpoch);
 }
 async function initialize(){
   setMode('connecting');
@@ -338,7 +360,7 @@ async function signIn(){
   catch(error){state.error=friendly(error);broadcast();throw new Error(state.error);}
 }
 async function signOut(){
-  if(state.pending||state.activityLibraryPending||state.privatePending||pendingWritesForCurrentAccount())
+  if(state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount())
     throw new Error('Changes are waiting to sync. Reconnect before signing out.');
   if(auth)await sdkAuth.signOut(auth);
 }
@@ -533,8 +555,8 @@ window.addEventListener('offline',()=>{state.online=false;broadcast()});
 // The release monitor must not refresh during a queued Firestore write,
 // including the interval before a metadata snapshot reports it.
 function hasUnsyncedWrites(){
-  return state.pending||state.activityLibraryPending||state.privatePending||pendingWritesForCurrentAccount();
+  return state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount();
 }
-window.PieChartDB={state,hasUnsyncedWrites,subscribe,signIn,signOut,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
+window.PieChartDB={state,hasUnsyncedWrites,subscribe,signIn,signOut,changeMeasureType,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
 broadcast();
 if(configured)initialize();

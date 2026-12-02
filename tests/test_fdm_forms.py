@@ -18,14 +18,14 @@ assert count==1
 fixture='''<script>(function(){
 Object.defineProperty(window.crypto,'randomUUID',{value:(()=>{let n=0;return ()=> 'test-food-id-'+(++n);})()});
 const rice={id:'food-rice-12345',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
- source:'Manual entry',values:{calories:115,energyKj:481,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
+ source:'Manual entry',measures:[{label:'1 cup of rice',amount:150}],values:{calories:115,energyKj:481,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
 const apple={id:'food-apple-12345',type:'Food Item',name:'Apple',approved:true,baseUnit:'g',favorite:false,
  source:'Manual entry',values:{calories:52,energyKj:218,protein:0.3,fats:0.2,carbs:14,fibre:2.4}};
 const dish={id:'dish-existing-123',type:'Dish',name:'Rice Bowl',approved:true,baseUnit:'g',source:'User recipe',favorite:true,
  linked:false,components:[{key:'row-rice',itemId:rice.id,quantity:100,unit:'base'}],
  values:{calories:115,energyKj:481,protein:2.3,fats:0.9,carbs:24,fibre:1.8},totalWeight:100};
 const st={mode:'connected',uid:'food-editor-test',initialRemoteFoods:true,foods:[rice,apple,dish],activityLibrary:[],activityLibraryLoaded:true,
- libraryRevision:1,graphRevision:1,favoritesLoaded:true,targetsLoaded:true,targets:{},details:{heightCm:176},
+ libraryRevision:1,graphRevision:1,measureTypes:['Bottle','Cup','Packet'],measureTypesLoaded:true,favoritesLoaded:true,targetsLoaded:true,targets:{},details:{heightCm:176},
  weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],
  weightsLoaded:true,watersLoaded:true,foodEntriesLoaded:true,activityDaysLoaded:true,stepDaysLoaded:true};
 const subscribers=new Set();const notify=()=>{window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));subscribers.forEach(f=>f(st));};
@@ -33,6 +33,7 @@ window.__writes={library:[],record:[]};
 window.PieChartDB={state:st,subscribe(f){subscribers.add(f);f(st);return()=>subscribers.delete(f);},
  saveFoodChanges(previous,next){window.__writes.library.push({previous,next:structuredClone(next)});st.foods=structuredClone(next);return true;},
  recordFood(date,payload){window.__writes.record.push({date,payload});st.foodEntries.push({...payload,date,id:'serving-1',createdAt:new Date().toISOString()});st.graphRevision++;notify();return 'serving-1';},
+ changeMeasureType(oldName,newName){window.__measureChanges=(window.__measureChanges||[]).concat([[oldName,newName]]);st.measureTypes=st.measureTypes.filter(n=>n!==oldName);if(newName!==null)st.measureTypes.push(newName);notify();return true;},
  saveFavorite(){},deleteFoodEntry(){},deleteWaterEntry(){},recordWater(){},recordWeight(){}
 };
 })();</script>'''
@@ -180,4 +181,42 @@ with sync_playwright() as p:
     assert meal['components'][0]['unit']=='whole',meal
     assert page.locator('#food-record-form').count()==1
     assert_clean(errors);print('PASS Meal: nested Dish stored as whole component and recording separate');page.close()
+    page,errors=setup()
+    page.locator('#food-library-search').fill('Custom Test')
+    page.locator('#food-result-groups .food-create-row').first.click()
+    assert page.locator('.measure-name').count()==1
+    assert page.locator('.measure-name').input_value()==''
+    assert page.locator('#food-measure-types option').evaluate_all('els=>els.map(el=>el.value)')==['Bottle','Cup','Packet']
+    assert page.locator('#food-measures').evaluate("el=>!!(el.compareDocumentPosition(document.querySelector('#food-base-unit'))&Node.DOCUMENT_POSITION_FOLLOWING)")
+    page.locator('.measure-name').fill('Custom cup')
+    assert page.evaluate('window.PieChartDB.state.measureTypes')==['Bottle','Cup','Packet']
+    ids=['food-energy-kj','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']
+    page.locator('#'+ids[0]).dblclick()
+    for field in ids:
+        assert page.locator('#'+field).evaluate('el=>document.activeElement===el && !el.readOnly')
+        page.locator('#'+field).fill('0')
+        page.locator('#'+field).press('Enter')
+    assert page.locator('#food-review').is_visible()
+    assert not page.evaluate('window.__writes.library.length')
+    assert not page.locator('#food-n-fibre').evaluate('el=>document.activeElement===el')
+    page.locator('#food-n-protein').dblclick()
+    page.locator('#food-n-fats').dblclick()
+    assert page.locator('#food-n-fats').evaluate('el=>document.activeElement===el && !el.readOnly')
+    assert page.locator('#food-n-protein').evaluate('el=>el.readOnly')
+    assert_clean(errors);page.close();print('PASS new measures and nutrient keyboard navigation')
+    page,errors=setup();open_item(page)
+    page.locator('#food-record-serving').click()
+    assert '1 cup of rice' in page.locator('#food-record-unit').inner_text()
+    assert_clean(errors);page.close();print('PASS measure names retain leading number')
+    page,errors=setup()
+    page.locator('#entry-close').click()
+    page.locator('#settings-measure-types').click()
+    page.locator('#measure-type-new').fill('Mug')
+    page.locator('#measure-type-add').click()
+    row=page.locator('#measure-type-rows .food-measure-row').filter(has=page.get_by_role('button',name='Remove Mug'))
+    row.locator('input').fill('Travel Mug');row.get_by_role('button',name='Save').click()
+    page.get_by_role('button',name='Remove Travel Mug').click()
+    assert page.evaluate('window.__measureChanges')==[[None,'Mug'],['Mug','Travel Mug'],['Travel Mug',None]]
+    assert not page.evaluate('window.__writes.library.length')
+    assert_clean(errors);page.close();print('PASS shared measure settings add, rename and remove')
     browser.close()

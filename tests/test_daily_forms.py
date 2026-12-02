@@ -17,7 +17,7 @@ assert count==1
 fixture='''<script>
 (function(){
 const food={id:'food-abcdef123456',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
- values:{calories:115,energyKj:481,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
+ values:{calories:115.4,energyKj:482.83,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
 const water={id:'water-abcdef12345',type:'Food Item',name:'Drink Bottle',approved:true,baseUnit:'mL',favorite:true,measures:[{label:'bottle',amount:850}],
  waterRemainderPercent:100,values:{calories:0,energyKj:0,protein:0,fats:0,carbs:0,fibre:0}};
 const dish={id:'dish-water123456',type:'Dish',name:'Wet Dish',approved:true,favorite:true,components:[{key:'w',itemId:water.id,quantity:400,unit:'base'},{key:'r',itemId:food.id,quantity:100,unit:'base'}]};
@@ -64,6 +64,8 @@ with sync_playwright() as p:
     page.locator('#food-record-form button[type=submit]').click()
     assert page.evaluate('window.__writes.food.length')==1
     assert 'Brown Rice' in page.locator('#diary-records').inner_text()
+    assert '115 kcal' in page.locator('#diary-records').inner_text()
+    assert page.evaluate('window.__writes.food[0].payload.nutrition.calories')==115.4
     page.locator('#entry-close').click()
     assert page.locator('#entry-backdrop').is_hidden()
     print('PASS Food: Today -> favourite -> review -> Back -> record serving -> private diary')
@@ -72,7 +74,7 @@ with sync_playwright() as p:
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     assert page.locator('#food-daily-remaining').evaluate("el=>el.classList.contains('water')")
     fav=page.locator('#diary-favourites-results')
-    assert all(name in fav.inner_text() for name in ['Drink Bottle','Wet Dish','Wet Meal'])
+    assert all('★ '+name in fav.inner_text() for name in ['Drink Bottle','Wet Dish','Wet Meal'])
     assert all(name not in fav.inner_text() for name in ['Brown Rice','Dry Dish'])
     records=page.locator('#diary-records')
     assert 'Noom daily water total' in records.inner_text() and 'Earlier water recording' in records.inner_text()
@@ -81,7 +83,7 @@ with sync_playwright() as p:
     search.fill('Brown Rice')
     assert not any('Brown Rice' in x for x in page.locator('#food-result-groups .food-result:not(.food-create-row)').all_inner_texts())
     search.fill('Wet')
-    assert 'Wet Meal' in page.locator('#food-result-groups').inner_text()
+    assert '★ Wet Meal' in page.locator('#food-result-groups').inner_text()
     search.fill('');search.blur()
     fav.get_by_role('button',name='Drink Bottle',exact=False).click()
     page.locator('#food-record-serving').click()
@@ -129,7 +131,8 @@ with sync_playwright() as p:
     for field in ['food-energy-kj','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']:
         page.locator('#'+field).dblclick()
         page.locator('#'+field).fill('0')
-    page.locator('#food-add-measure').click()
+    assert page.locator('.measure-name').count()==1
+    assert page.locator('.measure-name').input_value()==''
     page.locator('.measure-name').fill('glass')
     page.locator('.measure-grams').dblclick()
     page.locator('.measure-grams').fill('150')

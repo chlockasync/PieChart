@@ -67,3 +67,29 @@ export function privateWritesPending(state){
   return ['weights','waters','foodEntries','activityDays','stepDays','targets','favorites']
     .some(key=>state[key+'Pending']===true);
 }
+
+// Shared suggestions are independent of Food Item measure labels. Per-name
+// overrides merge independently, so concurrent unrelated edits do not race.
+export const DEFAULT_MEASURE_TYPES=Object.freeze(['Bag','Bar','Bottle','Bowl','Box','Can','Cup','Glass','Jar','Packet','Piece','Pot','Sachet','Serving','Slice','Tablespoon','Teaspoon','Tin','Tub']);
+export function resolveMeasureTypes(overrides){
+  const names=new Set(DEFAULT_MEASURE_TYPES);
+  for(const [key,on] of Object.entries(overrides||{})){
+    if(!key.startsWith('n_'))continue;
+    let name;try{name=decodeURIComponent(key.slice(2))}catch{continue;}
+    if(!name||typeof on!=='boolean')continue;
+    if(on)names.add(name);else names.delete(name);
+  }
+  return [...names].sort((a,b)=>a.localeCompare(b,'en-NZ'));
+}
+export function measureTypeChange(names,oldName,newName){
+  if(oldName!==null&&!names.includes(oldName))throw new Error('This measure type has changed. Try again.');
+  const name=newName===null?null:String(newName).trim();
+  if(name!==null&&(!name||name.length>160))throw new Error('Enter a measure type name of up to 160 characters.');
+  if(name===oldName)return {};
+  if(name!==null&&names.some(n=>n!==oldName&&n.toLocaleLowerCase('en-NZ')===name.toLocaleLowerCase('en-NZ')))throw new Error('This measure type already exists.');
+  const changes={};
+  const key=n=>'n_'+encodeURIComponent(n).replace(/\./g,'%2E');
+  if(oldName!==null)changes[key(oldName)]=false;
+  if(name!==null)changes[key(name)]=true;
+  return changes;
+}

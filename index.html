@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.114</title>
+  <title>Jules Berne's Pie Chart — v0.1.115</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.114.
+/* Jules Berne's Pie Chart — single visual system, v0.1.115.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -65,7 +65,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .view-date-label[hidden]{display:none}
 @media(max-width:620px){.view-date-label{display:none}}
 .past-entry-note{display:block;font-size:12px;font-weight:850;color:#7155a0;text-align:center;margin:-3px 0 -10px}
-.food-measure-explanation{font-size:12px!important;color:#536a83!important;line-height:1.35!important;margin:0!important}
 .food-measure-amount{position:relative;min-width:0}
 .food-measure-amount input{padding-right:32px!important}
 .food-measure-unit{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:800;color:#6d7990;pointer-events:none}
@@ -458,6 +457,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fibre-estimate-details a {display:inline-block;margin-bottom:5px}
 .food-unit-input input::placeholder {color:#9b9eaa;font-size:12px}
 .food-measures {display:grid;gap:7px}
+#measure-type-rows {display:grid;gap:7px}
+.food-measure-row.measure-type-add-row {grid-template-columns:minmax(0,1fr) 120px}
 .food-measure-row {display:grid;grid-template-columns:minmax(0,1fr) 120px 28px;gap:7px}
 .food-measure-row input {min-width:0;width:100%;border:1px solid #c5d4e5;border-radius:8px;padding:8px 10px;background:#fff}
 .food-measure-row button {border:1px solid #d2dce8;background:#f4f7fc;border-radius:8px;color:var(--ink);font-weight:900}
@@ -665,17 +666,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.114"></script>
-<script src="au-afcd-r3.js?v=0.1.114"></script>
-<script src="usda-foundation-2026.js?v=0.1.114"></script>
+<script src="nz-concise-2021.js?v=0.1.115"></script>
+<script src="au-afcd-r3.js?v=0.1.115"></script>
+<script src="usda-foundation-2026.js?v=0.1.115"></script>
 
 
-<script src="activity-math.js?v=0.1.114"></script><script src="calorie-budget.js?v=0.1.114"></script>
-<script src="piechart-shared.js?v=0.1.114"></script>
-<script src="piechart-entry-flows.js?v=0.1.114"></script>
-<script src="piechart-fdm-flows.js?v=0.1.114"></script>
-<script src="piechart-chart-data.js?v=0.1.114"></script>
-<script>/* PieChart v0.1.114 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.115"></script><script src="calorie-budget.js?v=0.1.115"></script>
+<script src="piechart-shared.js?v=0.1.115"></script>
+<script src="piechart-entry-flows.js?v=0.1.115"></script>
+<script src="piechart-fdm-flows.js?v=0.1.115"></script>
+<script src="piechart-chart-data.js?v=0.1.115"></script>
+<script>/* PieChart v0.1.115 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2290,7 +2291,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // Private consumption recording. Nutrients and water contribution are
   // snapshotted at entry time, so editing the shared FDM later cannot rewrite
   // a historical diary record.
-  const measureName=label=>String(label||'').trim().replace(/^1\s+/,'');
+  const measureName=label=>String(label||'');
   const unitOf=item=>isRecipe(item)?'g':item.baseUnit==='mL'?'mL':'g';
   const measureOption=(m,item)=>`${measureName(m.label)} (${roundFood(Number(m.amount))} ${unitOf(item)} each)`;
   function openFoodRecord(item,origin='food'){
@@ -2930,7 +2931,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       badge.className='food-source-tag '+kind+(kind==='local'?' type-'+sourceText(item,kind).toLowerCase().replace(/\s+/g,'-'):'');
       badge.textContent=sourceText(item,kind);
       badge.title=item.source||(kind==='local'?'Food in library':'');
-      return libraryResultButton({title:foodNameWithBrand(item),secondary:'',
+      return libraryResultButton({title:(kind==='local'&&item.favorite?'★ ':'')+foodNameWithBrand(item),secondary:'',
         tag:badge,classes:kind==='local'?'':'external',
         onPick:()=>onChoose?onChoose(item,kind):kind==='local'&&isRecipe(item)?openRecipeEditor(item.type,item):openFoodReview(item,kind==='local')});
     }
@@ -2941,9 +2942,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(input.isConnected&&!browse.hidden)render();
       if(!compose.hidden)compose.querySelector('#recipe-item-search')?.dispatchEvent(new Event('input'));
     };
+    function refreshMeasureTypes(){
+      const list=review.querySelector('#food-measure-types');if(!list)return;
+      const names=window.PieChartDB?.state.measureTypes||[];
+      const signature=JSON.stringify(names);if(list.dataset.signature===signature)return;
+      list.dataset.signature=signature;list.replaceChildren(...names.map(name=>new Option(name,name)));
+    }
+    window.addEventListener('piechart-db-state',refreshMeasureTypes);
     window.addEventListener('piechart-foods-refreshed',refreshFoodSearch);
     entryCleanup=()=>{
       window.removeEventListener('piechart-foods-refreshed',refreshFoodSearch);
+      window.removeEventListener('piechart-db-state',refreshMeasureTypes);
       mainSearch.dispose();
     };
     // In the diary, focusing an empty search starts with a blank results area.
@@ -3134,7 +3143,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           diaryRows.append(recordedDiaryRow({
             name:'Noom daily summary',
             detail:details.length?details.join(' · '):'Historical daily total; individual foods were not exported',
-            quantity:Number.isFinite(noom.calories)?nutrientText(noom.calories)+' kcal':'',
+            quantity:Number.isFinite(noom.calories)?fmt(noom.calories)+' kcal':'',
             // This is an imported total, not a fabricated editable serving.
           }));
         }
@@ -3146,7 +3155,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             continue;
           }
           diaryRows.append(recordedDiaryRow({
-            name:entry.name,detail:waterView?fmt(Number(entry.waterMl))+' mL towards water goal':nutrientText(Number(entry.nutrition?.calories)||0)+' kcal',
+            name:entry.name,detail:waterView?fmt(Number(entry.waterMl))+' mL towards water goal':fmt(Number(entry.nutrition?.calories)||0)+' kcal',
             quantity:diaryQuantityLabel(entry),
             onEdit:()=>openFoodDiaryEdit(entry,diaryKind),
             deleteLabel:'Delete '+entry.name+' recorded serving',
@@ -3195,7 +3204,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const order=[['calories','Energy'],['protein','Protein'],['fats','Fat'],['carbs','Carbs'],['fibre','Fibre']];
       const numericValue=(value)=>Number.isFinite(value)?roundFood(value):'';
       const inputRow=(id,value,unit,label,{required=false,initial=false,whole=false}={})=>
-        `<div class="food-unit-input${whole?' food-whole-energy':''}"><input ${required?'required ':''}id="${id}" aria-label="${label}" type="number" min="0" step="any" inputmode="decimal" value="${numericValue(value)}" ${initial?`data-initial="${numericValue(value)}"`:''}>${whole?`<span class="food-whole-energy-readout" id="food-whole-calories" aria-hidden="true">${Number.isFinite(value)?Math.round(value).toLocaleString('en-NZ'):''}</span>`:''}<span class="unit">${unit}</span></div>`;
+        `<div class="food-unit-input${whole?' food-whole-energy':''}"><input ${required?'required ':''}id="${id}" aria-label="${label}" type="number" min="0" step="any" inputmode="decimal" enterkeyhint="${id==='food-n-fibre'?'done':'next'}" value="${numericValue(value)}" ${initial?`data-initial="${numericValue(value)}"`:''}>${whole?`<span class="food-whole-energy-readout" id="food-whole-calories" aria-hidden="true">${Number.isFinite(value)?Math.round(value).toLocaleString('en-NZ'):''}</span>`:''}<span class="unit">${unit}</span></div>`;
       const textRow=(value,unit,secondary=false,whole=false)=>
         `<div class="food-card-readonly${secondary?' secondary':''}"><span>${Number.isFinite(value)?(whole?Math.round(value).toLocaleString('en-NZ'):nutrientText(value)):'—'}</span><span class="unit">${unit}</span></div>`;
       const cards=order.map(([key,name])=>{
@@ -3453,7 +3462,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     function appendMeasureRow(label='',amount=''){
       const row=document.createElement('div');row.className='food-measure-row';
       const suffix=document.getElementById('food-base-unit')?.value==='mL'?'mL':'g';
-      row.innerHTML=`<input class="measure-name" aria-label="Familiar unit name, such as slice" placeholder="e.g. slice" value="${safe(label)}"><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one familiar unit" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Per unit" value="${amount}"><span class="food-measure-unit">${suffix}</span></span><button type="button" aria-label="Remove measure">×</button>`;
+      row.innerHTML=`<input class="measure-name" list="food-measure-types" aria-label="Familiar unit name, such as slice" placeholder="e.g. slice" value="${safe(label)}"><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one familiar unit" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Per unit" value="${amount}"><span class="food-measure-unit">${suffix}</span></span><button type="button" aria-label="Remove measure">×</button>`;
       row.querySelector('button').addEventListener('click',()=>row.remove());
       document.getElementById('food-measures').append(row);
     }
@@ -3495,6 +3504,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
               </div>
             </div>
           </div>
+          <div class="food-field wide"><label>Familiar measures</label><datalist id="food-measure-types"></datalist><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
           <div class="food-field"><label for="food-barcode">Barcode</label><input id="food-barcode" maxlength="40" value="${safe(item.barcode||'')}"></div>
           <div class="food-field"><label for="food-base-unit">Values per 100</label><select id="food-base-unit"><option value="g">Grams</option><option value="mL">Millilitres</option></select></div>
         </div>
@@ -3513,7 +3523,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             <button type="button" class="food-np-cancel" id="food-np-choice-cancel">Cancel</button>
           </div>
         </div>
-        <div class="food-field"><label>Familiar measures</label><p class="food-measure-explanation">Name a unit (e.g. slice, cup, or pack), then enter how many g or mL are in ONE unit. Recording 2 slices uses twice this amount.</p><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
+
         ${item.sourceUrl&&/^https:\/\/(?:world\.openfoodfacts\.org\/product\/|www\.foodcomposition\.co\.nz\/search\/|www\.foodstandards\.gov\.au\/science-data\/|fdc\.nal\.usda\.gov\/food-details\/)/.test(item.sourceUrl)?`<p class="food-source-credit"><a href="${safe(item.sourceUrl)}" target="_blank" rel="noopener">Original source</a></p>`:''}
         <p class="food-alert" id="food-alert" role="alert"></p>
         ${isLocal?'<button class="food-secondary-action" id="food-remove" type="button">Remove from my library</button>':''}
@@ -3698,7 +3708,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.114';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.115';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -3835,7 +3845,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       document.getElementById('food-name').addEventListener('input',invalidateFibreEstimate);
       document.getElementById('food-base-unit').addEventListener('change',invalidateFibreEstimate);
+      refreshMeasureTypes();
       for(const m of item.measures||[])appendMeasureRow(m.label,m.amount);
+      if(!isLocal&&!item.measures?.length)appendMeasureRow();
       document.getElementById('food-add-measure').addEventListener('click',()=>appendMeasureRow());
       document.getElementById('food-back').addEventListener('click',backLibraryView);
       // NZ/Australian labels commonly publish energy in kJ. Let users edit either unit.
@@ -4083,14 +4095,31 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // Keyboard navigation retains an accessible path for desktop users.
   entryContent.addEventListener('keydown',e=>{
     const field=e.target.closest?.('input[type="number"]');
+    if(field?.closest('.food-nutrition.is-editable')&&e.key==='Enter'){
+      e.preventDefault();
+      if(field.dataset.numberTypingMode==='locked'){unlockNumberTyping(field);return;}
+      const ids=['food-energy-kj','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre'];
+      const index=field.id==='food-n-calories'?0:ids.indexOf(field.id);
+      const next=entryContent.querySelector('#'+ids[index+1]);
+      if(next)unlockNumberTyping(next);else field.blur();
+      return;
+    }
     if(field?.dataset.numberTypingMode==='locked'&&['Enter',' '].includes(e.key)){
       e.preventDefault();unlockNumberTyping(field);
     }
   });
+  function keyboardEditingField(){
+    const active=document.activeElement;
+    return entryContent.contains(active)&&active.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),textarea')&&!active.readOnly&&!active.disabled?active:null;
+  }
+  entryContent.addEventListener('mousedown',e=>{
+    const field=e.target.closest?.('input[type="number"]');
+    if(field&&field!==keyboardEditingField()&&keyboardEditingField()&&field.dataset.numberTypingMode==='locked')e.preventDefault();
+  });
   entryContent.addEventListener('focusout',e=>{
     if(e.target?.matches?.('input[type="number"]')){
       const field=e.target;
-      if(field.dataset.numberTypingMode==='editing')lockNumberTyping(field,{force:true});
+      if(field.dataset.numberTypingMode==='editing')queueMicrotask(()=>{if(document.activeElement!==field)lockNumberTyping(field,{force:true});});
     }
     setTimeout(fitEntryToVisibleViewport,150);
   });
@@ -4266,8 +4295,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       // Temporarily prevent the native touch focus from opening the keyboard.
       // A normal tap regains editability on touchend; movement before the hold
       // releases the lock and allows ordinary page scrolling.
-      field.readOnly=true;
-      g.touchLocked=true;
+      g.priorEditing=keyboardEditingField();
+      if(g.priorEditing!==field){field.readOnly=true;g.touchLocked=true;}
     }
     if(!hasValue)return;
     g.timer=setTimeout(()=>{
@@ -4275,6 +4304,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       g.active=true;
       // Holding a numeric field is an adjustment gesture, not text editing.
       if(document.activeElement===field)field.blur();
+      lockNumberTyping(field,{force:true});
       g.lastTime=performance.now();
       g.samples=[{y:g.lastY,t:g.lastTime}];
       field.classList.add('number-scrub-active');
@@ -4358,6 +4388,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         unlockNumberTyping(field);
         if(e.cancelable)e.preventDefault();
       }else{
+        if(g.priorEditing&&g.priorEditing!==field&&e.cancelable)e.preventDefault();
         lastNumberTap={field,time:now};
         // Read-only fields must not leave a caret visible after a single tap.
         requestAnimationFrame(()=>{
@@ -4900,13 +4931,50 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     showEntry('Settings',`<div class="entry-form settings-links">
       <button type="button" class="entry-affirm" id="settings-food-library">Food library</button>
       <button type="button" class="entry-affirm" id="settings-activity-library">Activity library</button>
+      <button type="button" class="entry-affirm" id="settings-measure-types">Measure Types</button>
       <button type="button" class="entry-affirm" id="settings-targets">Details & Targets</button>
       <button type="button" class="entry-affirm" id="settings-account">Account</button>
     </div>`);
     document.getElementById('settings-food-library').addEventListener('click',openFoodLibrary);
     document.getElementById('settings-activity-library').addEventListener('click',()=>openActivityLibrary(false));
+    document.getElementById('settings-measure-types').addEventListener('click',openMeasureTypesPage);
     document.getElementById('settings-targets').addEventListener('click',openTargetsPage);
     document.getElementById('settings-account').addEventListener('click',openAccountPage);
+  }
+  function openMeasureTypesPage(){
+    const db=window.PieChartDB;
+    showEntry('Measure Types',`<div class="entry-form"><div id="measure-type-rows"></div>
+      <div class="food-measure-row measure-type-add-row"><input id="measure-type-new" aria-label="New measure type" placeholder="New measure type"><button type="button" class="food-secondary-action" id="measure-type-add">Add</button></div>
+      <p id="measure-type-status" role="status" aria-live="polite"></p></div>`);
+    const rows=document.getElementById('measure-type-rows'),status=document.getElementById('measure-type-status'),add=document.getElementById('measure-type-add'),input=document.getElementById('measure-type-new');
+    let signature='';
+    function change(oldName,newName){
+      try{if(db.changeMeasureType(oldName,newName))status.textContent='Change queued for synchronisation.';return true;}
+      catch(error){status.textContent=error.message;return false;}
+    }
+    function render(state){
+      if(!rows.isConnected)return;
+      const editable=state.mode==='connected'&&state.measureTypesLoaded&&!state.measureTypesError;
+      add.disabled=!editable;input.disabled=!editable;
+      if(state.measureTypesError)status.textContent=state.measureTypesError;
+      else if(!editable)status.textContent='Waiting for shared measure types.';
+      else status.textContent=state.measureTypesPending?'Changes waiting to synchronise.':'';
+      const names=state.measureTypes||[];
+      const next=JSON.stringify([names,editable]);if(next===signature)return;signature=next;
+      rows.replaceChildren();
+      for(const name of names){
+        const row=document.createElement('div');row.className='food-measure-row';
+        row.innerHTML=`<input aria-label="Measure type" value="${safe(name)}"><button class="food-secondary-action" type="button">Save</button><button type="button" aria-label="Remove ${safe(name)}">×</button>`;
+        const [save,remove]=row.querySelectorAll('button');const field=row.querySelector('input');
+        field.disabled=save.disabled=remove.disabled=!editable;
+        save.onclick=()=>change(name,field.value);
+        remove.onclick=()=>change(name,null);
+        rows.append(row);
+      }
+    }
+    add.onclick=()=>{if(change(null,input.value))input.value='';};
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();add.click();}});
+    if(db?.subscribe)entryCleanup=db.subscribe(render);else render({});
   }
   function openAccountPage(){
     showEntry('Account',`<div class="entry-form account-page">
@@ -4998,7 +5066,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.114" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.114"></script>
+<script src="piechart-updates.js?v=0.1.115" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.115"></script>
 </body>
 </html>

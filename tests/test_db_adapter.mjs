@@ -158,3 +158,37 @@ test('revoked membership stops all private subscriptions, including Health Conne
   })]));
   assert.equal(f.api.state.stepDays.length,0,'late callback after revocation must be discarded');
 });
+
+test('shared measure suggestions merge only changed names and do not touch food or private records',async()=>{
+  const f=fixture();f.testHooks.watchFoods('account-one',1);
+  const path='sharedSettings/measureTypes';
+  const snap=(overrides,fromCache=false,pending=false)=>({exists:()=>overrides!==null,data:()=>({overrides}),metadata:{fromCache,hasPendingWrites:pending}});
+  f.emit(path,snap(null,true));
+  assert.equal(f.api.state.measureTypesLoaded,false);
+  assert.throws(()=>f.api.changeMeasureType(null,'Mug'),/not available/);
+  f.emit(path,snap(null));
+  assert.equal(f.api.state.measureTypesLoaded,true);
+  assert.ok(f.api.state.measureTypes.includes('Bottle'));
+  const revision=f.api.state.graphRevision;
+  f.api.changeMeasureType('Bottle','Drink Bottle');
+  assert.equal(f.events.single.length,1);
+  const write=f.events.single[0];
+  assert.equal(write.path,path);
+  assert.equal(write.options.merge,true);
+  assert.equal(write.data.overrides.n_Bottle,false);
+  assert.equal(write.data.overrides['n_Drink%20Bottle'],true);
+  f.emit(path,snap(write.data.overrides,false,true));
+  assert.ok(f.api.state.measureTypes.includes('Drink Bottle'));
+  assert.ok(!f.api.state.measureTypes.includes('Bottle'));
+  assert.equal(f.api.state.graphRevision,revision);
+  assert.equal(f.api.hasUnsyncedWrites(),true);
+  await assert.rejects(f.api.signOut(),/waiting to sync/);
+  f.emit(path,snap(write.data.overrides));await nextTick();
+  assert.equal(f.api.hasUnsyncedWrites(),false);
+  assert.throws(()=>f.api.changeMeasureType(null,'cup'),/already exists/);
+  f.api.changeMeasureType('Drink Bottle',null);
+  assert.equal(f.events.single[1].data.overrides['n_Drink%20Bottle'],false);
+  const old=f.events.subscriptions.get(path);f.testHooks.switchAccount('account-two');
+  old.onChange(snap({'n_Stale':true}));
+  assert.ok(!f.api.state.measureTypes.includes('Stale'));
+});
