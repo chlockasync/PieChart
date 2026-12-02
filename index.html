@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.120</title>
+  <title>Jules Berne's Pie Chart — v0.1.121</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.120.
+/* Jules Berne's Pie Chart — single visual system, v0.1.121.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -672,17 +672,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.120"></script>
-<script src="au-afcd-r3.js?v=0.1.120"></script>
-<script src="usda-foundation-2026.js?v=0.1.120"></script>
+<script src="nz-concise-2021.js?v=0.1.121"></script>
+<script src="au-afcd-r3.js?v=0.1.121"></script>
+<script src="usda-foundation-2026.js?v=0.1.121"></script>
 
 
-<script src="activity-math.js?v=0.1.120"></script><script src="calorie-budget.js?v=0.1.120"></script>
-<script src="piechart-shared.js?v=0.1.120"></script>
-<script src="piechart-entry-flows.js?v=0.1.120"></script>
-<script src="piechart-fdm-flows.js?v=0.1.120"></script>
-<script src="piechart-chart-data.js?v=0.1.120"></script>
-<script>/* PieChart v0.1.120 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.121"></script><script src="calorie-budget.js?v=0.1.121"></script>
+<script src="piechart-shared.js?v=0.1.121"></script>
+<script src="piechart-entry-flows.js?v=0.1.121"></script>
+<script src="piechart-fdm-flows.js?v=0.1.121"></script>
+<script src="piechart-chart-data.js?v=0.1.121"></script>
+<script>/* PieChart v0.1.121 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2714,6 +2714,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     return true;
   }
+  function parseFoodScanReturn(hash,request){
+    if(!hash.startsWith(FOOD_SCAN_RETURN_PREFIX))return null;
+    let payload;
+    try{
+      const encoded=hash.slice(FOOD_SCAN_RETURN_PREFIX.length);
+      if(encoded.length>3000)return null;
+      payload=JSON.parse(decodeURIComponent(encoded));
+    }catch{return null;}
+    if(payload?.request!==request||!['test','complete','cancel'].includes(payload.status))return null;
+    return payload.status==='cancel'||validFoodScanResult(payload)?payload:null;
+  }
   function applyFoodScanResult(data){
     const form=document.getElementById('food-review');
     if(!form||form.hidden)return false;
@@ -2791,13 +2802,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(isMissing){
       try{if(decodeURIComponent(hash.slice(FOOD_SCAN_FALLBACK_PREFIX.length))!==pending.id)return;}catch{return;}
     }else if(isResult){
-      try{
-        const encoded=hash.slice(FOOD_SCAN_RETURN_PREFIX.length);
-        if(encoded.length>3000)return;
-        payload=JSON.parse(decodeURIComponent(encoded));
-      }catch{return;}
-      if(payload?.request!==pending.id||!['test','complete','cancel'].includes(payload.status))return;
-      if(payload.status!=='cancel'&&!validFoodScanResult(payload))return;
+      payload=parseFoodScanReturn(hash,pending.id);
+      if(!payload)return;
     }else if(current)return;
     scanHandoffRunning=true;
     try{
@@ -3724,7 +3730,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.120';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.121';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -5152,6 +5158,26 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     scanReconcileQueued=true;
     queueMicrotask(()=>{scanReconcileQueued=false;reconcileFoodScanHandoff();});
   }
+  // A captured Android launch can deliver its URL to this very document,
+  // without navigating it. Feed only a matching scanner callback into the
+  // existing account-bound reconciler; ordinary launcher taps are no-ops.
+  if(typeof window.launchQueue?.setConsumer==='function'){
+    window.launchQueue.setConsumer(params=>{
+      let target,expected;
+      try{
+        target=new URL(params.targetURL);
+        expected=new URL('./index.html',location.href);
+        if(target.origin!==expected.origin||target.pathname!==expected.pathname||
+          target.search||target.username||target.password||!target.hash.startsWith(FOOD_SCAN_RETURN_PREFIX))return;
+      }catch{return;}
+      const pending=pendingFoodScan();
+      if(!pending||!parseFoodScanReturn(target.hash,pending.id))return;
+      // Replace only the fragment, without navigation. Retain it until the
+      // authorised account is ready, including across a genuine page restart.
+      history.replaceState(history.state,'',location.pathname+location.search+target.hash);
+      handleFoodScanForeground();
+    });
+  }
   window.addEventListener('hashchange',handleFoodScanForeground);
   window.addEventListener('pageshow',handleFoodScanForeground);
   document.addEventListener('visibilitychange',handleFoodScanForeground);
@@ -5159,7 +5185,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.120" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.120"></script>
+<script src="piechart-updates.js?v=0.1.121" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.121"></script>
 </body>
 </html>

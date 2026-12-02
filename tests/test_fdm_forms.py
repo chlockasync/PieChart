@@ -250,7 +250,8 @@ with sync_playwright() as p:
         fixture2='''<script>
         window.__scanStore=STORAGE;
         window.__scanLocation={protocol:'https:',pathname:'/PieChart/index.html',search:'',hash:HASH,href:'https://chlockasync.github.io/PieChart/index.html'+HASH};
-        window.__scanHistory={state:null,replaceState(){window.__scanLocation.hash='';}};
+        window.__scanHistory={state:null,replaceState(state,title,url){window.__scanLocation.hash=new URL(url,window.__scanLocation.href).hash;}};
+        Object.defineProperty(window,'launchQueue',{value:{setConsumer(fn){window.__deliverLaunch=fn;}},configurable:true});
         window.__scanStorage={getItem:k=>Object.hasOwn(window.__scanStore,k)?window.__scanStore[k]:null,setItem:(k,v)=>{window.__scanStore[k]=String(v)},removeItem:k=>{delete window.__scanStore[k]}};
         PieChartDB.state.uid=UID;PieChartDB.state.mode=MODE;
         </script>'''.replace('STORAGE',json.dumps(storage)).replace('HASH',json.dumps(hash)).replace('UID',json.dumps(uid)).replace('MODE',json.dumps(mode))
@@ -282,7 +283,12 @@ with sync_playwright() as p:
     page.locator('.measure-grams').dblclick();page.locator('.measure-grams').fill('175')
     field(page,'n-protein').dblclick();field(page,'n-protein').fill('3.1')
     page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')")
-    saved=start_scan(page);deliver(page,callback(saved))
+    saved=start_scan(page)
+    def launch(page,url):page.evaluate('targetURL=>window.__deliverLaunch({targetURL})',url)
+    base='https://chlockasync.github.io/PieChart/index.html'
+    launch(page,base);launch(page,'https://example.com/PieChart/index.html'+callback(saved));launch(page,base+callback(saved,request='wrong'))
+    assert field(page,'n-protein').input_value()=='3.1' and not gone(page)
+    launch(page,base+callback(saved))
     assert field(page,'n-protein').input_value()=='4.5'
     assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
     assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup'
@@ -291,12 +297,19 @@ with sync_playwright() as p:
     assert page.locator('#food-whole-calories').inner_text()=='200' and page.locator('#food-np-status').inner_text()==''
     assert page.locator('.food-unit-input').evaluate_all("els=>els.every(el=>getComputedStyle(el).borderColor==='rgba(0, 0, 0, 0)' && getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')")
     assert gone(page) and not page.evaluate('window.__writes.library.length')
-    field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');deliver(page,callback(saved));notify(page)
+    field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');launch(page,base+callback(saved));deliver(page,callback(saved));notify(page)
     assert field(page,'n-protein').input_value()=='6.1'
     assert page.locator('#food-scan-restore-values').count()==0 and page.locator('#food-photo-fallback').count()==0
     assert_clean(errors);page.close();print('PASS scanner live editor, silent result, uniform fields, duplicate and removed controls',flush=True)
+    page,errors=scan_page();open_library(page);open_item(page)
+    field(page,'n-protein').dblclick();field(page,'n-protein').fill('8.2');saved_cancel=start_scan(page)
+    page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')")
+    launch(page,base+callback(saved_cancel,status='cancel'))
+    assert field(page,'n-protein').input_value()=='8.2' and gone(page)
+    assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
+    assert_clean(errors);page.close();print('PASS scanner launch-queue cancellation retains live editor',flush=True)
     # Fresh page must wait for the same authorised account.
-    page,errors=scan_page(saved,callback(saved),mode='checking-membership');assert page.locator('#food-review').count()==0 and not gone(page)
+    page,errors=scan_page(saved,'',mode='checking-membership');launch(page,base+callback(saved));assert page.locator('#food-review').count()==0 and not gone(page)
     notify(page,'connected');assert page.locator('#food-review').is_visible()
     assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup' and field(page,'n-protein').input_value()=='4.5'
     page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')");notify(page);page.evaluate("window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'))")
