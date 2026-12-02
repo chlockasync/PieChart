@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.119</title>
+  <title>Jules Berne's Pie Chart — v0.1.120</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.119.
+/* Jules Berne's Pie Chart — single visual system, v0.1.120.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -672,17 +672,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.119"></script>
-<script src="au-afcd-r3.js?v=0.1.119"></script>
-<script src="usda-foundation-2026.js?v=0.1.119"></script>
+<script src="nz-concise-2021.js?v=0.1.120"></script>
+<script src="au-afcd-r3.js?v=0.1.120"></script>
+<script src="usda-foundation-2026.js?v=0.1.120"></script>
 
 
-<script src="activity-math.js?v=0.1.119"></script><script src="calorie-budget.js?v=0.1.119"></script>
-<script src="piechart-shared.js?v=0.1.119"></script>
-<script src="piechart-entry-flows.js?v=0.1.119"></script>
-<script src="piechart-fdm-flows.js?v=0.1.119"></script>
-<script src="piechart-chart-data.js?v=0.1.119"></script>
-<script>/* PieChart v0.1.119 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.120"></script><script src="calorie-budget.js?v=0.1.120"></script>
+<script src="piechart-shared.js?v=0.1.120"></script>
+<script src="piechart-entry-flows.js?v=0.1.120"></script>
+<script src="piechart-fdm-flows.js?v=0.1.120"></script>
+<script src="piechart-chart-data.js?v=0.1.120"></script>
+<script>/* PieChart v0.1.120 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2627,7 +2627,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       label:row.querySelector('.measure-name')?.value||'',
       amount:row.querySelector('.measure-grams')?.value||''
     }));
-    return {fields,measures,scroll:entryContent.scrollTop,testNutrition:form.dataset.testNutrition==='true',undo:form.scanUndo||null};
+    return {fields,measures,scroll:entryContent.scrollTop,testNutrition:form.dataset.testNutrition==='true'};
   }
   function restoreFoodScanForm(form,saved){
     if(!saved||!saved.fields)return;
@@ -2649,7 +2649,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       else input.value=String(field.value??'');
     }
     form.dataset.testNutrition=saved.testNutrition?'true':'false';
-    setFoodScanUndo(form,saved.undo||null);
     refreshFoodCalorieReadout(form);
     refreshFoodMeasureUnits(form);
     form.refreshRecordTitle?.();
@@ -2674,7 +2673,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const owner=foodScanOwner();
     if(!owner){status.textContent='Wait for your account to finish loading before scanning.';return;}
     const id=crypto.randomUUID?.();
-    if(!id){status.textContent='Secure scan session unavailable; use photograph instead.';return;}
+    if(!id){status.textContent='Secure scan session unavailable. Try again or enter values manually.';return;}
     // Absolute same-app return address; no page content or form data in the launch URL.
     const returnUrl=new URL('./index.html',location.href);
     if(returnUrl.protocol!=='https:'){status.textContent='Companion launch requires HTTPS.';return;}
@@ -2715,31 +2714,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     return true;
   }
-  function setFoodScanUndo(form,previous){
-    const revert=form.querySelector('#food-scan-restore-values');
-    if(!revert)return;
-    form.scanUndo=previous||null;
-    revert.hidden=!previous;
-    revert.onclick=previous?()=>{
-      for(const id of ['food-base-unit','food-energy-kj','food-n-calories','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']){
-        const field=form.querySelector('#'+id),saved=previous.fields?.[id];
-        if(field&&saved)field.value=saved.value;
-      }
-      refreshFoodCalorieReadout(form);
-      refreshFoodMeasureUnits(form);
-      form.querySelector('#food-water-percent')?.dispatchEvent(new Event('input'));
-      form.dataset.testNutrition=previous.testNutrition?'true':'false';
-      setFoodScanUndo(form,previous.testNutrition?previous.undo||null:null);
-      form.querySelector('#food-np-status').textContent='Original nutrient values restored.';
-    }:null;
-  }
-  function applyFoodScanResult(data,previous){
+  function applyFoodScanResult(data){
     const form=document.getElementById('food-review');
     if(!form||form.hidden)return false;
     if(!validFoodScanResult(data))return false;
     const expected=['energy','protein','fat','carbohydrate','fibre'];
     const mapped={energy:'energy-kj',protein:'n-protein',fat:'n-fats',carbohydrate:'n-carbs',fibre:'n-fibre'};
-    // Change only the selected label cells. Preserve the original draft for Undo.
+    // Change only the returned label cells; retain the rest of the draft.
     if(data.basis!==null){
       form.querySelector('#food-base-unit').value=data.basis;
       form.querySelector('#food-base-unit').dispatchEvent(new Event('change',{bubbles:true}));
@@ -2767,17 +2748,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     form.querySelector('#food-water-percent')?.dispatchEvent(new Event('input'));
     const status=form.querySelector('#food-np-status');
     status.classList.remove('is-error');
-    const isTest=data.status==='test';
-    form.dataset.testNutrition=isTest?'true':'false';
-    setFoodScanUndo(form,previous);
-    const found=expected.filter(k=>data.fields[k].printed!==null);
-    const provisional=found.filter(k=>data.fields[k].status==='provisional');
-    const labels={energy:'Energy',protein:'Protein',fat:'Fat',carbohydrate:'Carbohydrates',fibre:'Fibre'};
-    status.textContent=isTest?
-      'Five TEST values returned. Restore previous values before saving.':
-      `Scan complete: ${found.length} reading${found.length===1?'':'s'} returned (${provisional.length} to check). `+
-      (provisional.length?'Check '+provisional.map(k=>labels[k]).join(', ')+' against the label. ':'')+
-      'Missing values are left blank. Review before saving.';
+    form.dataset.testNutrition='false';
+    status.textContent='';
     return true;
   }
   function foodScanEditorIsCurrent(pending){
@@ -2836,12 +2808,16 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const status=review.querySelector('#food-np-status');
       if(isMissing){
         status.classList.add('is-error');
-        status.textContent='Companion did not open. Your Food Item draft is restored; use the photograph option or retry.';
+        status.textContent='Companion did not open. Retry the scan or enter values manually.';
+      }else if(isResult&&payload.status==='test'){
+        // Obsolete dummy callbacks must never replace genuine nutrient values.
+        status.classList.add('is-error');
+        status.textContent='Test scan ignored. No values changed.';
       }else if(isResult&&payload.status!=='cancel'){
-        if(!applyFoodScanResult(payload,pending.draft.form))return;
+        if(!applyFoodScanResult(payload))return;
       }else if(isResult){
         status.classList.remove('is-error');
-        status.textContent='Scan cancelled. Your previous Food Item values were preserved.';
+        status.textContent='';
       }else{
         status.classList.add('is-error');
         status.textContent='Your Food Item draft is restored, but no scanner results were received. You can retry the scan or continue editing; no readings were applied.';
@@ -3531,7 +3507,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       enterLibraryView('review','Food Item');
       review.dataset.scanEditor=newFoodId();
-      review.scanUndo=null;
       review.dataset.testNutrition='false';
       const src=isLocal?item.source:item.source||'Manual entry';
       const reviewNameWarning=item.nameNeedsReview?'<p class="food-list-message">This barcode record has no English product name. Check the name against the package before saving.</p>':'';
@@ -3566,10 +3541,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         <div class="food-fibre-reference" id="food-fibre-reference" role="status" aria-live="polite"></div>
         <div class="food-field">
           <button class="food-np-scan" type="button" id="food-photo-nutrients">Scan nutrition panel</button>
-          <button class="food-secondary-action" type="button" id="food-photo-fallback" hidden>Use photograph instead</button>
           <input id="food-nutrition-photo" type="file" accept="image/*" capture="environment" hidden aria-label="Photograph a nutrition information panel">
           <p class="food-np-status" id="food-np-status" role="status" aria-live="polite"></p>
-          <button class="food-secondary-action" type="button" id="food-scan-restore-values" hidden>Restore previous nutrient values</button>
           <div id="food-np-choice" class="food-np-choice" hidden>
             <p>Tap the <strong>per 100 g / 100 mL</strong> column in the photograph.</p>
             <img id="food-np-choice-image" alt="Nutrition panel: tap the column containing values per 100 g or 100 mL">
@@ -3637,8 +3610,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const photoStatus=document.getElementById('food-np-status');
       // Installed Android ML Kit scanner; other devices retain photograph OCR.
       const androidCompanionMode=/Android/i.test(navigator.userAgent)&&location.protocol==='https:';
-      document.getElementById('food-photo-fallback').hidden=!androidCompanionMode;
-      document.getElementById('food-photo-fallback').addEventListener('click',()=>photoInput.click());
       photoButton.addEventListener('click',()=>{
         if(!androidCompanionMode){photoInput.click();return;}
         launchFoodScanHandoff({item,fibreEstimate,waterTouched,isLocal,diaryDate,diaryKind,review,status:photoStatus,recipe:snapshotRecipe?.()||null,search:input.value});
@@ -3648,13 +3619,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       let pendingRecognition=null;
       document.getElementById('food-np-choice-cancel').addEventListener('click',()=>{
         columnChoice.hidden=true;pendingRecognition=null;
-        columnImage.removeAttribute('src');photoStatus.textContent='Column selection cancelled. No values changed.';
+        columnImage.removeAttribute('src');photoStatus.textContent='';
       });
       // Values are drafted only after a definite spatial intersection, or
       // after the user explicitly chooses the per-100 column on the photo.
       function applyLabelRecognition(parsed){
         review.dataset.testNutrition='false';
-        setFoodScanUndo(review,null);
         const values=parsed.values,edited=[];
         for(const field of parsed.uncertainFields||[]){
           const control=document.getElementById('food-n-'+field);
@@ -3684,10 +3654,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         updateWaterPreview();
         refreshDisplayedCalories();
         photoStatus.classList.toggle('is-error',!edited.length);
-        const check=(parsed.uncertainFields||[]).map(k=>nutrientNames[k]).join(', ');
-        photoStatus.textContent=(edited.length?'Read '+edited.join(', ')+'. ':'')+
-          (check?'Check '+check+' against the label; OCR was uncertain. ':'')+
-          (edited.length?'Verify before saving.':'Enter the unclear values manually.');
+        photoStatus.textContent='';
       }
       columnImage.addEventListener('click',e=>{
         if(!pendingRecognition)return;
@@ -3757,7 +3724,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.119';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.120';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -3931,7 +3898,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       function collectFoodDraft(){
         document.getElementById('food-alert').textContent='';
         if(review.dataset.testNutrition==='true'){
-          document.getElementById('food-alert').textContent='These are dummy scanner test readings. Restore your previous values before saving or recording.';
+          document.getElementById('food-alert').textContent='Test readings cannot be saved. Scan the nutrition panel again or leave this Food Item.';
           return null;
         }
         const name=reviewFoodName(document.getElementById('food-name').value);
@@ -5024,6 +4991,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
   function openSettingsPage(){
     showEntry('Settings',`<div class="entry-form settings-links">
+      <div id="settings-version" style="color:var(--muted);font-size:13px">${safe(document.title.match(/v\d+\.\d+\.\d+$/)?.[0]||'')}</div>
       <button type="button" class="entry-affirm" id="settings-food-library">Food library</button>
       <button type="button" class="entry-affirm" id="settings-activity-library">Activity library</button>
       <button type="button" class="entry-affirm" id="settings-measure-types">Measure Types</button>
@@ -5191,7 +5159,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.119" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.119"></script>
+<script src="piechart-updates.js?v=0.1.120" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.120"></script>
 </body>
 </html>

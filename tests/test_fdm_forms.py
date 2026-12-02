@@ -275,7 +275,7 @@ with sync_playwright() as p:
     def field(page,name):return page.locator('#food-'+name)
     def gone(page):return page.evaluate('key=>!Object.hasOwn(window.__scanStore,key)',key)
     def open_library(page):
-        page.locator('.settings-button:not(.date-button)').first.click();page.locator('#settings-food-library').click()
+        page.locator('.settings-button:not(.date-button)').first.click();assert page.locator('#settings-version').inner_text()==re.search(r'v\d+\.\d+\.\d+', page.title()).group();page.locator('#settings-food-library').click()
     # Existing page: do not recreate the editor, and do not save automatically.
     page,errors=scan_page();open_library(page);open_item(page)
     field(page,'name').fill('Unsaved Rice');page.locator('.measure-name').fill('My Cup')
@@ -288,14 +288,13 @@ with sync_playwright() as p:
     assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup'
     assert page.locator('.measure-grams').input_value()=='175' and field(page,'n-fibre').input_value()==''
     assert field(page,'base-unit').input_value()=='mL' and field(page,'energy-kj').input_value()=='836.8'
-    assert page.locator('#food-whole-calories').inner_text()=='200' and 'Check Protein' in page.locator('#food-np-status').inner_text()
+    assert page.locator('#food-whole-calories').inner_text()=='200' and page.locator('#food-np-status').inner_text()==''
     assert page.locator('.food-unit-input').evaluate_all("els=>els.every(el=>getComputedStyle(el).borderColor==='rgba(0, 0, 0, 0)' && getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')")
     assert gone(page) and not page.evaluate('window.__writes.library.length')
     field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');deliver(page,callback(saved));notify(page)
     assert field(page,'n-protein').input_value()=='6.1'
-    page.locator('#food-scan-restore-values').click();assert field(page,'n-protein').input_value()=='3.1' and field(page,'base-unit').input_value()=='g'
-    assert page.locator('#food-whole-calories').inner_text()=='115'
-    assert_clean(errors);page.close();print('PASS scanner live editor, result, confidence, uniform fields, duplicate and Undo',flush=True)
+    assert page.locator('#food-scan-restore-values').count()==0 and page.locator('#food-photo-fallback').count()==0
+    assert_clean(errors);page.close();print('PASS scanner live editor, silent result, uniform fields, duplicate and removed controls',flush=True)
     # Fresh page must wait for the same authorised account.
     page,errors=scan_page(saved,callback(saved),mode='checking-membership');assert page.locator('#food-review').count()==0 and not gone(page)
     notify(page,'connected');assert page.locator('#food-review').is_visible()
@@ -306,9 +305,9 @@ with sync_playwright() as p:
     assert_clean(errors);page.close();print('PASS scanner fresh page account readiness, single restoration, Settings navigation',flush=True)
     page,errors=scan_page(saved,callback(saved),uid='other-user',mode='checking-membership');notify(page,'connected')
     assert page.locator('#food-review').count()==0 and gone(page);assert_clean(errors);page.close();print('PASS scanner account isolation',flush=True)
-    for hash,message in [(callback(saved,status='cancel'),'Scan cancelled'),('#piechart-scan-missing='+saved['id'],'Companion did not open')]:
+    for hash,message in [(callback(saved,status='cancel'),''),('#piechart-scan-missing='+saved['id'],'Companion did not open')]:
         page,errors=scan_page(saved,hash,mode='checking-membership');notify(page,'connected')
-        assert field(page,'n-protein').input_value()=='3.1' and message in page.locator('#food-np-status').inner_text() and gone(page)
+        assert field(page,'n-protein').input_value()=='3.1' and (message in page.locator('#food-np-status').inner_text() if message else page.locator('#food-np-status').inner_text()=='') and gone(page)
         assert_clean(errors);page.close()
     page,errors=scan_page(saved,callback(saved,request='wrong'),mode='checking-membership');notify(page,'connected')
     assert page.locator('#food-review').count()==0 and not gone(page);deliver(page,callback(saved));assert field(page,'n-protein').input_value()=='4.5'
