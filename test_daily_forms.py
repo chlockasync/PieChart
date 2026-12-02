@@ -5,7 +5,7 @@ Firestore is simulated; this does not test live permissions or phone input.
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import re
-root=Path(__file__).resolve().parents[1]
+root=Path(__file__).resolve().parent
 html=(root/'index.html').read_text()
 for name in ('nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
              'activity-math.js','calorie-budget.js','piechart-shared.js','piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js'):
@@ -18,25 +18,28 @@ fixture='''<script>
 (function(){
 const food={id:'food-abcdef123456',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
  values:{calories:115,energyKj:481,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
-const water={id:'water-abcdef12345',type:'Food Item',name:'Water',approved:true,baseUnit:'mL',favorite:false,
- countsTowardsWater:true,waterPercent:100,values:{calories:0,energyKj:0,protein:0,fats:0,carbs:0,fibre:0}};
+const water={id:'water-abcdef12345',type:'Food Item',name:'Drink Bottle',approved:true,baseUnit:'mL',favorite:true,measures:[{label:'bottle',amount:850}],
+ waterRemainderPercent:100,values:{calories:0,energyKj:0,protein:0,fats:0,carbs:0,fibre:0}};
+const dish={id:'dish-water123456',type:'Dish',name:'Wet Dish',approved:true,favorite:true,components:[{key:'w',itemId:water.id,quantity:400,unit:'base'},{key:'r',itemId:food.id,quantity:100,unit:'base'}]};
+const meal={id:'meal-water123456',type:'Meal',name:'Wet Meal',approved:true,favorite:true,components:[{key:'d',itemId:dish.id,quantity:1,unit:'whole'}]};
+const dry={id:'dry-dish123456',type:'Dish',name:'Dry Dish',approved:true,favorite:true,components:[{key:'r',itemId:food.id,quantity:100,unit:'base'}]};
 const today=window.PieChartShared.localDay();
-const st={mode:'connected',uid:'test-user',initialRemoteFoods:true,foods:[food,water],activityLibrary:[],activityLibraryLoaded:true,
+const st={mode:'connected',uid:'test-user',initialRemoteFoods:true,foods:[food,water,dish,meal,dry],activityLibrary:[],activityLibraryLoaded:true,
  libraryRevision:1,graphRevision:1,favoritesLoaded:true,targetsLoaded:true,targets:{},details:{heightCm:176},
- weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],
+ weights:[],waters:[{id:"legacy",date:today,ml:200}],foodEntries:[],activityDays:[],stepDays:[],noomDays:[{date:today,noom:{waterMl:300}}],
  weightsLoaded:true,watersLoaded:true,foodEntriesLoaded:true,activityDaysLoaded:true,stepDaysLoaded:true};
 const subscribers=new Set(); const notify=()=>{st.graphRevision++;
  window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));subscribers.forEach(fn=>fn(st));};
 window.__writes={food:[],water:[],weight:[]};
 window.PieChartDB={state:st,subscribe(fn){subscribers.add(fn);fn(st);return()=>subscribers.delete(fn)},
- recordFood(date,payload){window.__writes.food.push({date,payload});st.foodEntries.push({...payload,id:'record-food',date,
+ recordFood(date,payload){window.__writes.food.push({date,payload});st.foodEntries.push({...payload,id:'record-food-'+window.__writes.food.length,date,
  createdAt:new Date().toISOString()});notify();return 'record-food';},
  recordWater(date,ml,item){window.__writes.water.push({date,ml,item:item.id});return 'record-water';},
  recordWeight(date,kg){window.__writes.weight.push({date,kg});return 'record-weight';},
- deleteFoodEntry(){},deleteWaterEntry(){},deleteWeight(){},saveFavorite(){},saveFoodChanges(){return true;}};
+ updateFoodEntry(id,changes){Object.assign(st.foodEntries.find(e=>e.id===id),changes);notify();},deleteFoodEntry(id){st.foodEntries=st.foodEntries.filter(e=>e.id!==id);notify();},deleteWaterEntry(id){st.waters=st.waters.filter(e=>e.id!==id);notify();},deleteWeight(){},saveFavorite(){},saveFoodChanges(){return true;}};
 })();
 </script>'''
-html,count=re.subn(r'<script>/\* PieChart v0\.1\.108 — historical data preparation separated from graph drawing',lambda m:fixture+'<script>/* PieChart v0.1.108 — historical data preparation separated from graph drawing',html)
+html,count=re.subn(r'<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing',lambda m:fixture+m.group(0),html)
 assert count==1
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -51,11 +54,11 @@ with sync_playwright() as p:
     open_metric('calories')
     assert page.locator('#food-library-search').count()==1
     assert page.locator('#diary-records').count()==1
-    page.locator('#diary-favourites-results .food-result').first.click()
+    page.locator('#diary-favourites-results .food-result').filter(has_text='Brown Rice').click()
     assert page.locator('#food-review').is_visible()
     page.locator('#entry-close').click()
     assert page.locator('#food-library-search').is_visible()
-    page.locator('#diary-favourites-results .food-result').first.click()
+    page.locator('#diary-favourites-results .food-result').filter(has_text='Brown Rice').click()
     page.locator('#food-record-serving').click()
     assert page.locator('#food-record-form').count()==1
     page.locator('#food-record-form button[type=submit]').click()
@@ -64,13 +67,72 @@ with sync_playwright() as p:
     page.locator('#entry-close').click()
     assert page.locator('#entry-backdrop').is_hidden()
     print('PASS Food: Today -> favourite -> review -> Back -> record serving -> private diary')
-    # Water shortcut retains shared dialog lifecycle, not affected by Activity routing.
+    # Water is the same diary, filtered by calculated FDM water contribution.
     open_metric('water')
-    assert page.locator('#water-recents').count()==1
-    page.locator('#water-recents button').first.click()
-    assert page.evaluate('window.__writes.water.length')==1
-    assert page.locator('#entry-backdrop').is_hidden()
-    print('PASS Water: Today -> quick amount -> private recording')
+    assert 'water' in page.locator('#entry-heading').inner_text().lower()
+    assert page.locator('#food-daily-remaining').evaluate("el=>el.classList.contains('water')")
+    fav=page.locator('#diary-favourites-results')
+    assert all(name in fav.inner_text() for name in ['Drink Bottle','Wet Dish','Wet Meal'])
+    assert all(name not in fav.inner_text() for name in ['Brown Rice','Dry Dish'])
+    records=page.locator('#diary-records')
+    assert 'Noom daily water total' in records.inner_text() and 'Earlier water recording' in records.inner_text()
+    assert 'Brown Rice' not in records.inner_text()
+    search=page.locator('#food-library-search')
+    search.fill('Brown Rice')
+    assert not any('Brown Rice' in x for x in page.locator('#food-result-groups .food-result:not(.food-create-row)').all_inner_texts())
+    search.fill('Wet')
+    assert 'Wet Meal' in page.locator('#food-result-groups').inner_text()
+    search.fill('');search.blur()
+    fav.get_by_role('button',name='Drink Bottle',exact=False).click()
+    page.locator('#food-record-serving').click()
+    page.locator('#food-record-unit').select_option('measure:bottle')
+    page.locator('#food-record-form button[type=submit]').click()
+    assert page.evaluate('window.__writes.food.length')==2
+    assert page.evaluate('window.__writes.food[1].payload.waterMl')==850
+    assert page.evaluate('window.__writes.water.length')==0
+    assert 'water' in page.locator('#entry-heading').inner_text().lower()
+    assert '850 mL' in records.inner_text()
+    records.get_by_role('button',name='Drink Bottle',exact=False).first.click()
+    page.locator('#diary-edit-qty').dblclick()
+    page.locator('#diary-edit-qty').fill('0.5')
+    page.locator('#diary-edit-form button[type=submit]').click()
+    assert '425 mL' in records.inner_text()
+    assert 'water' in page.locator('#entry-heading').inner_text().lower()
+    page.locator('#entry-close').click()
+    open_metric('calories')
+    assert 'Drink Bottle' in records.inner_text() and 'Brown Rice' in records.inner_text()
+    page.locator('#entry-close').click()
+    open_metric('water')
+    page.on('dialog',lambda d:d.accept())
+    records.get_by_role('button',name='Delete Drink Bottle recorded serving').click()
+    assert 'Drink Bottle' not in records.inner_text()
+    page.locator('#entry-close').click()
+    open_metric('calories')
+    assert 'Drink Bottle' not in records.inner_text() and 'Brown Rice' in records.inner_text()
+    page.locator('#entry-close').click()
+    # Creating a water favourite uses the existing Food Item editor and serving form.
+    open_metric('water')
+    search.fill('Small Glass')
+    page.locator('#food-result-groups .food-create-row').first.click()
+    page.locator('#food-base-unit').select_option('mL')
+    page.locator('#food-favourite').check()
+    page.locator('#food-counts-as-water').check()
+    for field in ['food-energy-kj','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']:
+        page.locator('#'+field).dblclick()
+        page.locator('#'+field).fill('0')
+    page.locator('#food-add-measure').click()
+    page.locator('.measure-name').fill('glass')
+    page.locator('.measure-grams').dblclick()
+    page.locator('.measure-grams').fill('150')
+    page.locator('#food-approve').click()
+    assert page.locator('#food-record-form').is_visible()
+    page.locator('#food-record-unit').select_option('measure:glass')
+    page.locator('#food-record-form button[type=submit]').click()
+    assert page.evaluate('window.__writes.food.at(-1).payload.waterMl')==150
+    assert 'Small Glass' in records.inner_text()
+    assert 'Small Glass' in fav.inner_text()
+    page.locator('#entry-close').click()
+    print('PASS Water: shared favourites, nested recipes, search, historical records, record, edit, delete and cross-diary consistency')
     # Weight entry with cancel should not record or leave stale screen history.
     open_metric('weight')
     assert page.locator('#weight-form').count()==1

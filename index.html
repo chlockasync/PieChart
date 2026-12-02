@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.111</title>
+  <title>Jules Berne's Pie Chart — v0.1.112</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.111.
+/* Jules Berne's Pie Chart — single visual system, v0.1.112.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -236,7 +236,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .daily-remaining.unavailable {color:#667b94}
 .daily-remaining.unavailable span {font-size:14px}
 .daily-entry-view .entry-titlebar {margin-bottom:10px}
-.water-entry-list {display:grid}
 /* Regular weight entry shares the daily forms' numeric control and spacing. */
 .weight-form {display:grid;gap:13px;align-content:start}
 .weight-form label {font-size:14px;font-weight:850}
@@ -268,17 +267,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .entry-actions {display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
 .entry-actions.single-action {grid-template-columns:minmax(0,1fr)}
 .entry-note {font-size:11px!important;color:#75849a!important}
-.water-recents {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:58px;gap:10px;align-items:stretch}
-.water-recents button {width:100%;height:100%;min-height:0;margin:0;padding:4px;border-radius:13px;border:1px solid #a9e0e8;
-  background:#e2f8fc;color:#156a84;font-weight:900;font-size:clamp(13px,2.5vw,17px);box-shadow:0 2px 4px #2e92a313;touch-action:manipulation}
-.water-recents button:active {transform:scale(.98);background:#c8f2f7}
-.water-recents .new-amount {background:#f1eafb;border-color:#d2c2ed;color:#684a9b}
-.recent-form[hidden] {display:none}
 @media(max-height:540px) and (orientation:landscape) {
   .entry-sheet {padding:12px}
   .entry-titlebar {margin-bottom:9px}
   .entry-form {gap:7px}
-  .water-recents {grid-auto-rows:51px;gap:8px}
   .entry-affirm,.entry-cancel {min-height:40px}
 }
 @media (max-height:540px) and (orientation:landscape) {
@@ -674,17 +666,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.111"></script>
-<script src="au-afcd-r3.js?v=0.1.111"></script>
-<script src="usda-foundation-2026.js?v=0.1.111"></script>
+<script src="nz-concise-2021.js?v=0.1.112"></script>
+<script src="au-afcd-r3.js?v=0.1.112"></script>
+<script src="usda-foundation-2026.js?v=0.1.112"></script>
 
 
-<script src="activity-math.js?v=0.1.111"></script><script src="calorie-budget.js?v=0.1.111"></script>
-<script src="piechart-shared.js?v=0.1.111"></script>
-<script src="piechart-entry-flows.js?v=0.1.111"></script>
-<script src="piechart-fdm-flows.js?v=0.1.111"></script>
-<script src="piechart-chart-data.js?v=0.1.111"></script>
-<script>/* PieChart v0.1.111 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.112"></script><script src="calorie-budget.js?v=0.1.112"></script>
+<script src="piechart-shared.js?v=0.1.112"></script>
+<script src="piechart-entry-flows.js?v=0.1.112"></script>
+<script src="piechart-fdm-flows.js?v=0.1.112"></script>
+<script src="piechart-chart-data.js?v=0.1.112"></script>
+<script>/* PieChart v0.1.112 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -1752,7 +1744,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // records without the new property continue contributing at 100% by default.
   const {isWaterFood,waterPercent:waterPercentOf,carbsIncludeFibre,
     waterPer100:waterFromFood}=window.PieChartShared;
-  const getWaterFood=()=>approvedFoods.find(isWaterFood)||null;
   const newFoodId=()=>crypto.randomUUID?.()||'item-'+Date.now()+'-'+Math.random().toString(36).slice(2);
   const roundFood=window.PieChartShared.round;
   const copyRecipeRows=rows=>(rows||[]).map(x=>({...x}));
@@ -2303,7 +2294,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const measureName=label=>String(label||'').trim().replace(/^1\s+/,'');
   const unitOf=item=>isRecipe(item)?'g':item.baseUnit==='mL'?'mL':'g';
   const measureOption=(m,item)=>`${measureName(m.label)} (${roundFood(Number(m.amount))} ${unitOf(item)} each)`;
-  function openFoodRecord(item){
+  function openFoodRecord(item,origin='food'){
     const db=window.PieChartDB;
     if(!db||db.state.mode!=='connected'||!db.state.uid){
       showEntry('Recording unavailable','<div class="entry-form"><p>Sign in with an authorised account to record food.</p><button type="button" class="entry-cancel" id="food-record-close">Close</button></div>');
@@ -2372,9 +2363,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           quantity:Number(quantityInput.value),unit:unitKey==='whole'?'whole':unitOf(item),
           measure:unitKey.startsWith('measure:')?unitKey.slice(8):null,
           waterMl:entry.waterMl,nutrition:entry.nutrition,
-          snapshotBasis:entry.snapshotBasis,source:'food-library'});
+          snapshotBasis:entry.snapshotBasis,source:'food-library'},origin==='water'?{onWriteError:announceWaterSyncFailure}:undefined);
+        if(origin==='water'&&entry.waterMl>0)confirmWaterRecorded();
         // Return to the selected day's food diary, including after a saved FDM.
-        dismissEntry();openFoodDiary();
+        dismissEntry();openFoodDiary(origin);
       }catch(error){alert.textContent=error.message;}
     });
   }
@@ -2456,7 +2448,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     return line;
   }
-  function openFoodDiary(){
+  function openFoodDiary(origin='food'){
     const db=window.PieChartDB;
     if(!db||db.state.mode!=='connected'||!db.state.uid){
       showEntry('Food diary','<div class="entry-form"><p>Sign in to see your private food records.</p><button type="button" class="entry-cancel" id="diary-close">Back</button></div>');
@@ -2464,7 +2456,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     // The diary uses the existing Food Library search/scan/controller, not a
     // second lookup interface hidden behind Search and Scan buttons.
-    openFoodLibrary(false,true);
+    openFoodLibrary(false,true,null,origin);
   }
   function openFoodDiaryEdit(entry,origin='food'){
     const db=window.PieChartDB,uid=db?.state.uid;
@@ -2498,7 +2490,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const nutrition=Object.fromEntries([...nutrientKeys,'energyKj'].map(k=>[k,roundFood(basis.nutrition[k]*factor)]));
       try{if(db.state.uid!==uid)throw new Error('Account changed. Reopen your diary.');
         db.updateFoodEntry(entry.id,{date,quantity:qty,nutrition,waterMl:roundFood(basis.waterMl*factor),snapshotBasis:basis});
-        dismissEntry();if(origin==='water')openEntry('water');else openFoodDiary();
+        dismissEntry();openFoodDiary(origin);
       }catch(e){error.textContent=e.message;}
     });
   }
@@ -2638,7 +2630,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     recalculation?.dispatchEvent(new Event('input'));
     entryContent.scrollTop=Number.isFinite(saved.scroll)?saved.scroll:0;
   }
-  function launchFoodScanHandoff({item,isLocal,diaryDate,review,status}){
+  function launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status}){
     const id=crypto.randomUUID?.();
     if(!id){status.textContent='Secure scan session unavailable; use photograph instead.';return;}
     // Absolute same-app return address; no page content or form data in the launch URL.
@@ -2646,7 +2638,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(returnUrl.protocol!=='https:'){status.textContent='Companion launch requires HTTPS.';return;}
     returnUrl.search='';returnUrl.hash='';
     const draft={item:JSON.parse(JSON.stringify(item)),isLocal:!!isLocal,
-      diaryDate:diaryDate||null,selectedDay:selectedDay||null,
+      diaryDate:diaryDate||null,diaryKind,selectedDay:selectedDay||null,
       form:snapshotFoodScanForm(review)};
     const data={id,created:Date.now(),draft};
     try {localStorage.setItem(FOOD_SCAN_HANDOFF_KEY,JSON.stringify(data));}
@@ -2831,7 +2823,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       try {setViewingDate(draft.selectedDay);}catch{}
     }
     if(!entryBackdrop.hidden)dismissEntry();
-    openFoodLibrary(false,!!draft.diaryDate,draft);
+    openFoodLibrary(false,!!draft.diaryDate,draft,draft.diaryKind);
     const status=document.getElementById('food-np-status');
     if(status)status.textContent='Unsaved Food Item draft restored after returning from the companion.';
   }
@@ -2846,15 +2838,24 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     </div>`;
   }
 
-  function openFoodLibrary(scanImmediately=false,diaryMode=false,scanRestore=null){
+  function openFoodLibrary(scanImmediately=false,diaryMode=false,scanRestore=null,origin='food'){
     scanImmediately=scanImmediately===true;
     const diaryDate=diaryMode===true?activeDate():null;
     const diaryDb=diaryDate?window.PieChartDB:null;
+    const diaryKind=origin==='water'?'water':'food';
+    const waterView=diaryDate&&diaryKind==='water';
+    const metric=waterView?'water':'calories';
+    const diaryTitle=!diaryDate?'Food library':diaryDate===localDay()?(waterView?'Today’s water':'Today’s food'):(waterView?'Water':'Food')+' · '+niceDate(diaryDate);
+    const acceptsFdm=item=>{
+      if(!waterView)return true;
+      try{return nutritionOf(item).waterMl>0;}catch{return false;}
+    };
+    const recordFdm=item=>openFoodRecord(item,diaryKind);
     clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
     const foodSearchMarkup='<div class="food-lookup-controls"><input class="food-search" id="food-library-search" type="search" autocomplete="off" aria-label="Search food name or barcode" placeholder="Food name or barcode" spellcheck="false"><button id="food-camera" type="button" title="Use camera to scan a barcode">Scan</button></div>';
     showEntry('Food library',`<div class="food-library-panel">
       <div class="food-browse" id="food-browse">
-        ${diaryDate?'<div id="food-daily-remaining" class="daily-remaining calories" aria-live="polite"></div>':''}
+        ${diaryDate?`<div id="food-daily-remaining" class="daily-remaining ${metric}" aria-live="polite"></div>`:''}
         ${diaryDate?dailyRecordedSearchLayout('diary-recorded-wrap',
           `<h3 class="food-diary-section" id="diary-records-heading">Recorded ${diaryDate===localDay()?'today':niceDate(diaryDate)}</h3><div id="diary-records" aria-label="Food recorded for selected date"></div>`,
           foodSearchMarkup):foodSearchMarkup}
@@ -2866,7 +2867,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       <form class="food-compose" id="food-compose" hidden></form>
     </div>`);
     entryBackdrop.classList.toggle('food-diary-entry',!!diaryDate);
-    setDailyNavigation(diaryDate?'food':null);
+    setDailyNavigation(diaryDate?diaryKind:null);
     const input=document.getElementById('food-library-search');
     const groups=document.getElementById('food-result-groups');
     const status=document.getElementById('food-search-status');
@@ -2885,7 +2886,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         matchScore:foodMatchScore,limit:35});
       const sourceIds=new Set(approvedFoods.filter(x=>x.referenceId&&x.source).map(x=>x.source+'|'+x.referenceId));
       const external=records=>q.length>=2&&!/^\d+$/.test(q)?records
-        .filter(item=>foodMatchScore(item,q)>0&&!sourceIds.has(item.source+'|'+item.referenceId))
+        .filter(item=>foodMatchScore(item,q)>0&&!sourceIds.has(item.source+'|'+item.referenceId)&&accept(item))
         .sort((a,b)=>foodMatchScore(b,q)-foodMatchScore(a,q)||a.name.localeCompare(b.name)).slice(0,24):[];
       return {local,nz:external(nzFoodReference),au:external(bundledAU),usda:external(bundledUSDA),numeric};
     }
@@ -2908,13 +2909,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     });
     function enterLibraryView(which,title){
       libraryViews.enter(which,title);
-      if(diaryDate)setDailyNavigation(which==='browse'?'food':null);
+      if(diaryDate)setDailyNavigation(which==='browse'?diaryKind:null);
     }
     function backLibraryView(){
       if(!libraryViews.depth)return false;
       stopBarcodeScan();clearTimeout(foodSearchTimer);foodFetchGeneration++;
       libraryViews.back();
-      if(diaryDate)setDailyNavigation(libraryViews.current==='browse'?'food':null);
+      if(diaryDate)setDailyNavigation(libraryViews.current==='browse'?diaryKind:null);
       if(libraryViews.current==='browse')render();
       return true;
     }
@@ -2982,7 +2983,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         }
         if(!q&&!showOnEmpty){resultContainer.replaceChildren();resultContainer.hidden=true;return;}
         const {numeric,local,nz,au,usda}=findFoodMatches(query,accept);
-        const barcodeMatches=numeric&&q===scannedQuery?scanned:[];
+        const barcodeMatches=numeric&&q===scannedQuery?scanned.filter(accept):[];
         const out=[];
         for(const item of local)out.push(resultRow(item,'local',onPick));
         // All three creation choices live together, directly after saved FDMs
@@ -3097,7 +3098,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     const mainSearch=attachFoodSearch({searchInput:input,resultContainer:groups,
       scanButton:document.getElementById('food-camera'),statusNode:status,showOnEmpty:true,
-      scanContainer:browse,extraActions:recipeCreationActions,
+      scanContainer:browse,extraActions:recipeCreationActions,accept:acceptsFdm,
       onPick:(item,kind)=>kind==='local'&&isRecipe(item)?openRecipeEditor(item.type,item):openFoodReview(item,kind==='local'),
       onCreate:item=>openFoodReview(item,false)});
     function render(){mainSearch.render();}
@@ -3110,22 +3111,26 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           if(input.isConnected&&document.activeElement!==input)render();
         });
       });
-      entryHeading.textContent=diaryDate===localDay()?'Today’s food':'Food · '+niceDate(diaryDate);
+      entryHeading.textContent=diaryTitle;
       const diaryRemaining=document.getElementById('food-daily-remaining');
-      paintDailyRemaining(diaryRemaining,'calories',diaryDate);
+      paintDailyRemaining(diaryRemaining,metric,diaryDate);
       const diaryRows=document.getElementById('diary-records');
       function paintDiary(){
         if(!diaryRows.isConnected)return;
         // Auth may reconnect after the editor is restored. Read only the
         // current authorised user's diary rather than a startup UID snapshot.
-        requestAnimationFrame(()=>{if(diaryRemaining?.isConnected)paintDailyRemaining(diaryRemaining,'calories',diaryDate);});
-        const items=(diaryDb.state.foodEntries||[]).filter(e=>e.date===diaryDate&&e.nutrition)
+        requestAnimationFrame(()=>{if(diaryRemaining?.isConnected)paintDailyRemaining(diaryRemaining,metric,diaryDate);});
+        const items=[...(diaryDb.state.foodEntries||[]).filter(e=>e.date===diaryDate&&e.nutrition&&(!waterView||Number(e.waterMl)>0)),
+          ...(waterView?(diaryDb.state.waters||[]).filter(e=>e.date===diaryDate&&Number(e.ml)>0).map(e=>({...e,legacyWater:true})):[])]
           .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id||'').localeCompare(String(b.id||'')));
         diaryRows.replaceChildren();
         const noom=(diaryDb.state.noomDays||[]).find(e=>e.date===diaryDate)?.noom;
         const nutritionKeys=['calories','protein','fibre','fats','carbs'];
         const known=noom?nutritionKeys.filter(k=>Number.isFinite(noom[k])):[];
-        if(known.length){
+        const historicalWater=waterView&&Number.isFinite(noom?.waterMl);
+        if(historicalWater){
+          diaryRows.append(recordedDiaryRow({name:'Noom daily water total',detail:'Historical total, not an individual drink',quantity:fmt(noom.waterMl)+' mL'}));
+        }else if(!waterView&&known.length){
           const labels={protein:'Protein',fibre:'Fibre',fats:'Fats',carbs:'Carbs'};
           const details=known.filter(k=>k!=='calories').map(k=>labels[k]+' '+nutrientText(noom[k])+'g');
           diaryRows.append(recordedDiaryRow({
@@ -3135,15 +3140,19 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             // This is an imported total, not a fabricated editable serving.
           }));
         }
-        if(!items.length&&!known.length){const empty=document.createElement('div');empty.className='food-diary-empty';
+        if(!items.length&&!(waterView?historicalWater:known.length)){const empty=document.createElement('div');empty.className='food-diary-empty';
           empty.textContent='Nothing recorded for this date yet.';diaryRows.append(empty);return;}
         for(const entry of items){
+          if(entry.legacyWater){
+            diaryRows.append(recordedDiaryRow({name:'Water',detail:'Earlier water recording',quantity:fmt(entry.ml)+' mL',deleteLabel:'Delete recorded Water',deleteMessage:'Delete this earlier water recording?',onDelete:()=>diaryDb.deleteWaterEntry(entry.id)}));
+            continue;
+          }
           diaryRows.append(recordedDiaryRow({
-            name:entry.name,detail:nutrientText(Number(entry.nutrition?.calories)||0)+' kcal',
+            name:entry.name,detail:waterView?nutrientText(Number(entry.waterMl))+' mL towards water goal':nutrientText(Number(entry.nutrition?.calories)||0)+' kcal',
             quantity:nutrientText(Number(entry.quantity)||0)+' '+diaryUnitLabel(entry),
-            onEdit:()=>openFoodDiaryEdit(entry),
+            onEdit:()=>openFoodDiaryEdit(entry,diaryKind),
             deleteLabel:'Delete '+entry.name+' recorded serving',
-            deleteMessage:'Delete this recorded serving of '+entry.name+'?',
+            deleteMessage:waterView?'Delete this entire recorded '+entry.name+'? Its water, calories and all other nutrients will also be removed.':'Delete this recorded serving of '+entry.name+'?',
             onDelete:()=>diaryDb.deleteFoodEntry(entry.id)
           }));
         }
@@ -3170,8 +3179,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       libraryViews.reset();
       compose.onsubmit=null;review.onsubmit=null;
       compose.replaceChildren();review.replaceChildren();
-      entryHeading.textContent=diaryDate?(diaryDate===localDay()?'Today’s food':'Food · '+niceDate(diaryDate)):'Food library';
-      if(diaryDate)setDailyNavigation('food');
+      entryHeading.textContent=diaryDate?diaryTitle:'Food library';
+      if(diaryDate)setDailyNavigation(diaryKind);
       entryContent.scrollTop=0;
       mainSearch.clear();render();
       requestAnimationFrame(()=>{
@@ -3357,7 +3366,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const draftedRecipe=()=>({...(existing||{}),id:draftId,name:foodCapitalCase(nameField.value)||existing?.name||'',
         type,linked:false,parentId:null,components:copyRecipeRows(draft)});
       const recordRecipeDraft=()=>{
-        try{nutritionOf(draftedRecipe());openFoodRecord(draftedRecipe());}
+        try{nutritionOf(draftedRecipe());recordFdm(draftedRecipe());}
         catch(error){alert.textContent=error.message;}
       };
       const recipeChanged=()=>{
@@ -3411,7 +3420,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         }catch(error){approvedFoods=previous;refreshRecipes();alert.textContent=error.message;return error.message;}
         if(!editing||asNew){
           readyForNextFoodSearch({focusSearch:false});
-          openFoodRecord(saved);
+          recordFdm(saved);
         }else readyForNextFoodSearch();
         return true;
       }
@@ -3576,7 +3585,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       document.getElementById('food-photo-fallback').addEventListener('click',()=>photoInput.click());
       photoButton.addEventListener('click',()=>{
         if(!androidCompanionMode){photoInput.click();return;}
-        launchFoodScanHandoff({item,isLocal,diaryDate,review,status:photoStatus});
+        launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status:photoStatus});
       });
       const columnChoice=document.getElementById('food-np-choice');
       const columnImage=document.getElementById('food-np-choice-image');
@@ -3692,7 +3701,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.111';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.112';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -3872,7 +3881,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       // Record the currently edited values, not an older shared Food Item snapshot.
       // Validation happens in collectFoodDraft, shared with the Save flow below.
       if(isLocal)document.getElementById('food-record-serving').addEventListener('click',()=>{
-        const draft=collectFoodDraft();if(draft)openFoodRecord(draft);
+        const draft=collectFoodDraft();if(draft)recordFdm(draft);
       });
       if(isLocal)document.getElementById('food-remove').addEventListener('click',()=>{
         if(itemIsUsed(item.id)){document.getElementById('food-alert').textContent='This food is used in a saved Dish or Meal. Remove those references first.';return;}
@@ -3959,7 +3968,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(onSaved){backLibraryView();onSaved(saved);}
         else if(!isLocal||asNew){
           readyForNextFoodSearch({focusSearch:false});
-          openFoodRecord(saved);
+          recordFdm(saved);
         }else readyForNextFoodSearch();
         return true;
       }
@@ -3978,7 +3987,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           needsChoice:isLocal&&foodFingerprint(saved)!==foodFingerprint(item),
           offer:confirmUpdate=>offerFdmSaveActions('Food Item',{
             originalName:item.name,
-            onRecord:()=>openFoodRecord(saved),
+            onRecord:()=>recordFdm(saved),
             onUpdate:()=>{confirmUpdate();review.requestSubmit();},
             onSaveNew:newName=>{
               if(approvedFoods.some(x=>x.type==='Food Item'&&x.name.toLowerCase()===newName.toLowerCase()&&
@@ -4159,7 +4168,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     let group='general';
     if(unit==='serving')group='serving';
     else if(unit==='g')group='grams';
-    else if(unit==='ml'||id==='water-new-amount')group='millilitres';
+    else if(unit==='ml')group='millilitres';
     else if(/steps/i.test(id))group='steps';
     else if(id==='weight-value')group='weight';
     else if(/target-weight/.test(id))group='kilograms';
@@ -4743,127 +4752,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       return;
     }
     if(type==='water'){
-      const recentsKey='pieChartWaterRecentMl'+(storeLive?'-'+db.state.uid:'');
-      let recent=[];
-      try{const saved=JSON.parse(localStorage.getItem(recentsKey));recent=Array.isArray(saved)?saved.filter(n=>Number.isFinite(n)&&n>0).slice(0,5):[];}catch{}
-      if(storeLive){const used=[...(db.state.waters||[]),...(db.state.foodEntries||[]).filter(e=>e.source==='water-shortcut').map(e=>({...e,ml:e.quantity}))].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).map(e=>e.ml);recent=[...new Set([...used,...recent])].slice(0,5);}
-      recent=[...new Set([...recent,250,500,330,750,200])].slice(0,5);
-      const waterDate=activeDate();
-      showEntry(waterDate===localDay()?'Today’s water':'Water · '+niceDate(waterDate),`<div class="entry-form">
-        <div class="daily-remaining water" id="water-daily-remaining" aria-live="polite"></div>
-        <h3 class="food-diary-section">Recorded ${waterDate===localDay()?'today':niceDate(waterDate)}</h3>
-        <div class="water-entry-list" id="water-entry-list" aria-label="Water recorded for this date"></div>
-        <h3 class="food-diary-section">Record water</h3>
-        ${storeLive&&!getWaterFood()?'<p class="food-list-message">Add a Food Item named Water (per 100 mL) to the shared library before recording water.</p>':''}
-        <div class="water-recents" id="water-recents"></div>
-        <form class="entry-form recent-form" id="water-new-form" hidden>
-          <label for="water-new-amount">New amount (mL)</label>
-          <input id="water-new-amount" type="number" inputmode="decimal" min="1" max="10000" step="1" value="250" required>
-          <p class="entry-note">Double tap to type, or hold briefly and slide to adjust.</p>
-          <div class="entry-actions single-action"><button class="entry-affirm" type="submit">Record amount</button></div>
-        </form>
-        <p id="water-record-error" class="food-copy-status" role="alert"></p>
-      </div>`);
-      setDailyNavigation('water');
-      const waterRemaining=document.getElementById('water-daily-remaining');
-      const waterRecorded=document.getElementById('water-entry-list');
-      const watermarkUid=storeLive?db.state.uid:null;
-      function paintWater(){
-        if(!waterRecorded.isConnected)return;
-        paintDailyRemaining(waterRemaining,'water',waterDate);
-        waterRecorded.replaceChildren();
-        if(!storeLive){
-          const blank=document.createElement('div');blank.className='food-diary-empty';
-          blank.textContent='Sign in to view your recorded water entries.';waterRecorded.append(blank);return;
-        }
-        if(db.state.uid!==watermarkUid)return;
-        const entries=[
-          ...(db.state.foodEntries||[]).filter(e=>e.date===waterDate&&Number(e.waterMl)>0).map(e=>({
-            name:e.name,detail:one(Number(e.waterMl))+' mL towards water goal',
-            amount:nutrientText(Number(e.quantity)||0)+' '+diaryUnitLabel(e),createdAt:e.createdAt||'',food:e})),
-          ...(db.state.waters||[]).filter(e=>e.date===waterDate&&Number(e.ml)>0).map(e=>({
-            name:'Water',detail:'Earlier water recording',amount:fmt(e.ml)+' mL',createdAt:e.createdAt||'',legacy:e}))
-        ].sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.food?.id||a.legacy?.id||'').localeCompare(String(b.food?.id||b.legacy?.id||'')));
-        const noom=(db.state.noomDays||[]).find(e=>e.date===waterDate)?.noom;
-        const historicalMl=Number.isFinite(noom?.waterMl)?noom.waterMl:null;
-        if(Number.isFinite(historicalMl)){
-          waterRecorded.append(recordedDiaryRow({name:'Noom daily water total',
-            detail:'Historical total, not an individual drink',quantity:fmt(historicalMl)+' mL'}));
-        }
-        if(!entries.length&&!Number.isFinite(historicalMl)){
-          const empty=document.createElement('div');empty.className='food-diary-empty';
-          empty.textContent='No water recorded for this date yet.';waterRecorded.append(empty);return;
-        }
-        for(const entry of entries){
-          // Deleting a water-contributing FDM deletes the entire private diary
-          // record: water plus all associated nutrition. Old water records use
-          // the same presentation and deletion control but cannot be edited.
-          const message=entry.food
-            ?'Delete this entire recorded '+entry.name+'? Its water, calories and all other nutrients will also be removed.'
-            :'Delete this earlier water recording?';
-          waterRecorded.append(recordedDiaryRow({
-            name:entry.name,detail:entry.detail,quantity:entry.amount,
-            onEdit:entry.food?()=>openFoodDiaryEdit(entry.food,'water'):null,
-            deleteLabel:'Delete recorded '+entry.name,deleteMessage:message,
-            onDelete:()=>entry.food?db.deleteFoodEntry(entry.food.id):db.deleteWaterEntry(entry.legacy.id)
-          }));
-        }
-      }
-      paintWater();
-      if(storeLive){
-        let lastWaterGraphRevision=-1,lastWaterUid='';
-        const dispose=db.subscribe(state=>{
-          if(state.graphRevision===lastWaterGraphRevision&&state.uid===lastWaterUid)return;
-          lastWaterGraphRevision=state.graphRevision;lastWaterUid=state.uid;
-          requestAnimationFrame(()=>{if(waterRecorded.isConnected)paintWater();});
-        });
-        entryCleanup=dispose;
-      }
-      const add=v=>{
-        const amount=Number(v);
-        const errorNode=document.getElementById('water-record-error');
-        if(!Number.isFinite(amount)||amount<1||amount>10000){
-          if(errorNode)errorNode.textContent='Enter a water amount between 1 and 10,000 mL.';
-          return;
-        }
-        v=Math.round(amount);
-        if(errorNode)errorNode.textContent='';
-        if(storeLive){
-          try{
-            const food=getWaterFood();
-            // recordWater returns only after Firestore has accepted the local write
-            // request; do not wait for a server round-trip when offline.
-            db.recordWater(activeDate(),v,food,{onWriteError:announceWaterSyncFailure});
-          }catch(error){
-            const errorNode=document.getElementById('water-record-error');
-            if(errorNode)errorNode.textContent=error.message;return;
-          }
-        }else today.water+=v;
-        recent=[v,...recent.filter(n=>n!==v)].slice(0,5);
-        try{localStorage.setItem(recentsKey,JSON.stringify(recent))}catch{}
-        dismissEntry();
-        // The Firestore listener updates the changed Water band from its local
-        // cache. A direct full draw here duplicates that work and blocks input.
-        if(!storeLive)draw();
-        confirmWaterRecorded();
-      };
-      const row=document.getElementById('water-recents');
-      for(const v of recent){const b=document.createElement('button');b.type='button';
-        b.textContent=v>=1000?(v/1000).toFixed(v%1000?2:1)+' L':v+' mL';
-        b.addEventListener('click',()=>add(v));row.append(b)}
-      const newBtn=document.createElement('button');newBtn.type='button';newBtn.className='new-amount';newBtn.textContent='+ New amount';row.append(newBtn);
-      newBtn.addEventListener('click',()=>{
-        const form=document.getElementById('water-new-form');form.hidden=false;
-        // Choosing New amount is an explicit request to type. This is the
-        // intentional exception to the shared double-tap numeric gate.
-        // Focus synchronously inside the button click: Android browsers may
-        // refuse to open the keyboard after user activation has expired.
-        unlockNumberTyping(form.querySelector('#water-new-amount'));
-        requestAnimationFrame(()=>{
-          if(form.isConnected&&!entryBackdrop.hidden)fitEntryToVisibleViewport();
-        });
-      });
-      document.getElementById('water-new-form').addEventListener('submit',e=>{e.preventDefault();add(document.getElementById('water-new-amount').value)});
+      openFoodDiary('water');
     }else if(type==='activity'){
       openActivityLibrary(true);
     }else if(type==='weight'){
@@ -5121,7 +5010,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.111" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.111"></script>
+<script src="piechart-updates.js?v=0.1.112" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.112"></script>
 </body>
 </html>
