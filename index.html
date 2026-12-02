@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.118</title>
+  <title>Jules Berne's Pie Chart — v0.1.119</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.118.
+/* Jules Berne's Pie Chart — single visual system, v0.1.119.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -408,7 +408,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .food-energy-fields {display:flex;flex-direction:column;gap:1px;justify-content:center;min-width:0}
 .food-nutrient-energy .food-unit-input input {font-size:clamp(11px,3.25vw,17px)}
 .food-nutrient-energy .food-unit-input:last-child input {font-size:clamp(11px,3.15vw,16px);font-weight:750}
-.food-nutrient-row.is-estimated:not([data-nutrient="fibre"]) .food-unit-input {background:#fff5e5}
 /* Centre the Fibre value and its Estimate action as a single group in the
    available card space. Do not reserve a third row in the other four cards. */
 .food-card-values.has-estimate {justify-content:center;padding-top:0;gap:4px}
@@ -487,10 +486,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .food-np-status {min-height:0!important;margin:0!important;color:#426381!important;font-size:12px!important;line-height:1.4!important}
 .food-np-status:empty {display:none}
 .food-np-status.is-error {color:#9d3f2e!important}
-.food-np-changed .food-unit-input {border-color:#5a91bd;background:#f5faff}
-/* Unconfirmed scanner readings are visible and editable, but never masquerade as verified. */
-.food-np-provisional {background:#fff9ec;border-color:#bd8a3e}
-.food-np-provisional .food-card-label::after {content:" · check";font-size:10px;font-weight:700;color:#9a642a}
 .food-barcode-error-link {display:inline-block;margin-top:6px;color:#275f9a;text-decoration:underline;font-weight:750}
 
 .food-np-choice[hidden]{display:none!important}
@@ -677,17 +672,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.118"></script>
-<script src="au-afcd-r3.js?v=0.1.118"></script>
-<script src="usda-foundation-2026.js?v=0.1.118"></script>
+<script src="nz-concise-2021.js?v=0.1.119"></script>
+<script src="au-afcd-r3.js?v=0.1.119"></script>
+<script src="usda-foundation-2026.js?v=0.1.119"></script>
 
 
-<script src="activity-math.js?v=0.1.118"></script><script src="calorie-budget.js?v=0.1.118"></script>
-<script src="piechart-shared.js?v=0.1.118"></script>
-<script src="piechart-entry-flows.js?v=0.1.118"></script>
-<script src="piechart-fdm-flows.js?v=0.1.118"></script>
-<script src="piechart-chart-data.js?v=0.1.118"></script>
-<script>/* PieChart v0.1.118 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.119"></script><script src="calorie-budget.js?v=0.1.119"></script>
+<script src="piechart-shared.js?v=0.1.119"></script>
+<script src="piechart-entry-flows.js?v=0.1.119"></script>
+<script src="piechart-fdm-flows.js?v=0.1.119"></script>
+<script src="piechart-chart-data.js?v=0.1.119"></script>
+<script>/* PieChart v0.1.119 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2596,7 +2591,21 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const FOOD_SCAN_RETURN_PREFIX='#piechart-scan-return=';
   const FOOD_SCAN_FALLBACK_PREFIX='#piechart-scan-missing=';
   const FOOD_SCAN_MAX_AGE=30*60*1000;
-  let liveFoodScanRequest=null;
+  let liveFoodScanRequest=null,liveFoodScanEditor=null,scanHandoffRunning=false;
+  function foodScanOwner(){
+    const state=window.PieChartDB?.state;
+    if(!state)return null;
+    if(state.mode==='connected'&&state.uid&&state.initialRemoteFoods)return {uid:state.uid};
+    if(!state.uid&&['signed-out','local'].includes(state.mode)&&
+      (state.mode==='signed-out'||!state.configured))return {uid:''};
+    return null;
+  }
+  function clearFoodScanHandoff(){
+    try{localStorage.removeItem(FOOD_SCAN_HANDOFF_KEY);}catch{}
+    if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))
+      history.replaceState(history.state,'',location.pathname+location.search);
+    liveFoodScanRequest=null;liveFoodScanEditor=null;
+  }
   function pendingFoodScan(){
     try {
       const data=JSON.parse(localStorage.getItem(FOOD_SCAN_HANDOFF_KEY)||'null');
@@ -2618,7 +2627,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       label:row.querySelector('.measure-name')?.value||'',
       amount:row.querySelector('.measure-grams')?.value||''
     }));
-    return {fields,measures,scroll:entryContent.scrollTop};
+    return {fields,measures,scroll:entryContent.scrollTop,testNutrition:form.dataset.testNutrition==='true',undo:form.scanUndo||null};
   }
   function restoreFoodScanForm(form,saved){
     if(!saved||!saved.fields)return;
@@ -2639,15 +2648,31 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(input.type==='checkbox'||input.type==='radio')input.checked=!!field.checked;
       else input.value=String(field.value??'');
     }
-    const water=form.querySelector('#food-counts-as-water');
-    water?.dispatchEvent(new Event('change'));
-    const energy=form.querySelector('#food-energy-kj');
+    form.dataset.testNutrition=saved.testNutrition?'true':'false';
+    setFoodScanUndo(form,saved.undo||null);
+    refreshFoodCalorieReadout(form);
+    refreshFoodMeasureUnits(form);
+    form.refreshRecordTitle?.();
     // The form's original kcal/kJ pair is preserved verbatim, not recalculated.
     const recalculation=form.querySelector('#food-water-percent');
     recalculation?.dispatchEvent(new Event('input'));
     entryContent.scrollTop=Number.isFinite(saved.scroll)?saved.scroll:0;
   }
-  function launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status}){
+  function refreshFoodCalorieReadout(form){
+    const field=form.querySelector('#food-n-calories'),label=form.querySelector('#food-whole-calories');
+    if(field&&label)label.textContent=field.value.trim()!==''&&Number.isFinite(Number(field.value))?Math.round(Number(field.value)).toLocaleString('en-NZ'):'';
+  }
+  function refreshFoodMeasureUnits(form){
+    const suffix=form.querySelector('#food-base-unit')?.value;
+    if(!suffix)return;
+    for(const row of form.querySelectorAll('.food-measure-row')){
+      row.querySelector('.food-measure-unit').textContent=suffix;
+      row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one familiar unit');
+    }
+  }
+  function launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status,recipe,search,fibreEstimate,waterTouched}){
+    const owner=foodScanOwner();
+    if(!owner){status.textContent='Wait for your account to finish loading before scanning.';return;}
     const id=crypto.randomUUID?.();
     if(!id){status.textContent='Secure scan session unavailable; use photograph instead.';return;}
     // Absolute same-app return address; no page content or form data in the launch URL.
@@ -2656,11 +2681,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     returnUrl.search='';returnUrl.hash='';
     const draft={item:JSON.parse(JSON.stringify(item)),isLocal:!!isLocal,
       diaryDate:diaryDate||null,diaryKind,selectedDay:selectedDay||null,
-      form:snapshotFoodScanForm(review)};
-    const data={id,created:Date.now(),draft};
+      recipe,search,fibreEstimate,waterTouched,form:snapshotFoodScanForm(review)};
+    const data={id,created:Date.now(),owner,draft};
     try {localStorage.setItem(FOOD_SCAN_HANDOFF_KEY,JSON.stringify(data));}
     catch {status.textContent='Cannot preserve this Food Item draft; scanner not opened.';return;}
-    liveFoodScanRequest=id;
+    liveFoodScanRequest=id;liveFoodScanEditor=review.dataset.scanEditor;
     status.classList.remove('is-error');
     status.textContent='Opening nutrition scanner…';
     const absent=new URL(returnUrl.href);
@@ -2673,11 +2698,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       'S.browser_fallback_url='+encodeURIComponent(absent.href)+';end';
     window.location.href=intent;
   }
-  function applyFoodScanResult(data,previous){
-    const form=document.getElementById('food-review');
-    if(!form||form.hidden)return false;
+  function validFoodScanResult(data){
     const expected=['energy','protein','fat','carbohydrate','fibre'];
-    const mapped={energy:'energy-kj',protein:'n-protein',fat:'n-fats',carbohydrate:'n-carbs',fibre:'n-fibre'};
     if(data.basis!==null&&data.basis!=='g'&&data.basis!=='mL')return false;
     if(!data.fields||expected.some(k=>!Object.hasOwn(data.fields,k)))return false;
     for(const key of expected){
@@ -2691,6 +2713,32 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           row.printed.length>12||!['g','kJ','kcal'].includes(row.unit)||
           (key!=='energy'&&row.unit!=='g')||(key==='energy'&&!['kJ','kcal'].includes(row.unit)))return false;
     }
+    return true;
+  }
+  function setFoodScanUndo(form,previous){
+    const revert=form.querySelector('#food-scan-restore-values');
+    if(!revert)return;
+    form.scanUndo=previous||null;
+    revert.hidden=!previous;
+    revert.onclick=previous?()=>{
+      for(const id of ['food-base-unit','food-energy-kj','food-n-calories','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']){
+        const field=form.querySelector('#'+id),saved=previous.fields?.[id];
+        if(field&&saved)field.value=saved.value;
+      }
+      refreshFoodCalorieReadout(form);
+      refreshFoodMeasureUnits(form);
+      form.querySelector('#food-water-percent')?.dispatchEvent(new Event('input'));
+      form.dataset.testNutrition=previous.testNutrition?'true':'false';
+      setFoodScanUndo(form,previous.testNutrition?previous.undo||null:null);
+      form.querySelector('#food-np-status').textContent='Original nutrient values restored.';
+    }:null;
+  }
+  function applyFoodScanResult(data,previous){
+    const form=document.getElementById('food-review');
+    if(!form||form.hidden)return false;
+    if(!validFoodScanResult(data))return false;
+    const expected=['energy','protein','fat','carbohydrate','fibre'];
+    const mapped={energy:'energy-kj',protein:'n-protein',fat:'n-fats',carbohydrate:'n-carbs',fibre:'n-fibre'};
     // Change only the selected label cells. Preserve the original draft for Undo.
     if(data.basis!==null){
       form.querySelector('#food-base-unit').value=data.basis;
@@ -2714,41 +2762,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         input.value=row.printed===null?'':row.printed;
         input.dispatchEvent(new Event('input',{bubbles:true}));
       }
-      const highlight=form.querySelector('#food-row-'+
-        (key==='energy'?'calories':key==='fat'?'fats':key==='carbohydrate'?'carbs':key));
-      highlight?.classList.add('food-np-changed');
-      highlight?.classList.toggle('food-np-provisional',row.printed!==null&&row.status==='provisional');
-      if(highlight)highlight.title=row.status==='provisional'?'Provisional scanner reading — check against the label before saving':'';
     }
-    // Manual corrections clear the provisional indicator on the edited nutrient;
-    // repeated scan callbacks do not install duplicate field listeners.
-    if(!form.dataset.scanProvisionalListener){
-      form.dataset.scanProvisionalListener='true';
-      form.addEventListener('input',event=>{
-        if(!event.isTrusted)return;
-        const row=event.target.closest?.('.food-nutrient-row.food-np-provisional');
-        if(row){row.classList.remove('food-np-provisional');row.removeAttribute('title');}
-      });
-    }
+    refreshFoodCalorieReadout(form);
     form.querySelector('#food-water-percent')?.dispatchEvent(new Event('input'));
     const status=form.querySelector('#food-np-status');
     status.classList.remove('is-error');
     const isTest=data.status==='test';
     form.dataset.testNutrition=isTest?'true':'false';
-    const revert=form.querySelector('#food-scan-restore-values');
-    revert.hidden=false;
-    revert.onclick=()=>{
-      for(const id of ['food-base-unit','food-energy-kj','food-n-calories','food-n-protein','food-n-fats','food-n-carbs','food-n-fibre']){
-        const field=form.querySelector('#'+id),saved=previous?.fields?.[id];
-        if(field&&saved)field.value=saved.value;
-      }
-      form.querySelectorAll('.food-np-provisional,.food-np-changed').forEach(row=>{
-        row.classList.remove('food-np-provisional','food-np-changed');row.removeAttribute('title');
-      });
-      form.querySelector('#food-water-percent')?.dispatchEvent(new Event('input'));
-      form.dataset.testNutrition='false';revert.hidden=true;
-      status.textContent='Original nutrient values restored.';
-    };
+    setFoodScanUndo(form,previous);
     const found=expected.filter(k=>data.fields[k].printed!==null);
     const provisional=found.filter(k=>data.fields[k].status==='provisional');
     const labels={energy:'Energy',protein:'Protein',fat:'Fat',carbohydrate:'Carbohydrates',fibre:'Fibre'};
@@ -2761,88 +2782,89 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
   function foodScanEditorIsCurrent(pending){
     const review=document.getElementById('food-review');
-    return !!(review&&!review.hidden&&liveFoodScanRequest===pending.id);
+    return !!(review&&review.isConnected&&!entryBackdrop.hidden&&!review.hidden&&liveFoodScanRequest===pending.id&&liveFoodScanEditor===review.dataset.scanEditor);
   }
-  function receiveFoodScanReturn(){
+  function abandonCurrentFoodScan(){
+    const pending=pendingFoodScan();
+    if(pending&&foodScanEditorIsCurrent(pending))clearFoodScanHandoff();
+  }
+  // One handoff reconciler. Foreground and account notifications are only
+  // signals: never rebuild an editor until its owner is authorised and its
+  // request is validated. The active editor is identified by instance, not ID.
+  const startupScanRequest=pendingFoodScan()?.id||null;
+  function reconcileFoodScanHandoff(){
+    if(document.hidden||scanHandoffRunning)return;
+    const pending=pendingFoodScan();
+    if(!pending){
+      if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))clearFoodScanHandoff();
+      return;
+    }
+    const owner=foodScanOwner(),state=window.PieChartDB?.state;
+    if(!owner){
+      if(state?.mode==='not-authorized')clearFoodScanHandoff();
+      return;
+    }
+    // Unbound drafts from earlier releases cannot be assigned to an account.
+    if(!pending.owner||pending.owner.uid!==owner.uid){clearFoodScanHandoff();return;}
     const hash=location.hash;
     const isResult=hash.startsWith(FOOD_SCAN_RETURN_PREFIX);
     const isMissing=hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX);
-    if(!isResult&&!isMissing)return false;
-    const pending=pendingFoodScan();
-    // Do not destroy the callback URL until its session has been validated:
-    // fresh Android PWA instances can resume before browser storage is ready.
-    if(!pending)return false;
-    // The main script runs before the Firebase module. Restoring Today's Food
-    // before PieChartDB exists leaves the root diary open and loses the editor.
-    if(pending.draft?.diaryDate&&!window.PieChartDB)return false;
+    if(!isResult&&!isMissing&&liveFoodScanRequest!==pending.id&&startupScanRequest!==pending.id)return;
+    const current=foodScanEditorIsCurrent(pending);
+    if(liveFoodScanRequest===pending.id&&!current){
+      // The user left the original editor. Never reopen it over a new operation.
+      clearFoodScanHandoff();return;
+    }
     let payload=null;
     if(isMissing){
-      try {if(decodeURIComponent(hash.slice(FOOD_SCAN_FALLBACK_PREFIX.length))!==pending.id)return false;}
-      catch{return false;}
-    }else{
-      try {
+      try{if(decodeURIComponent(hash.slice(FOOD_SCAN_FALLBACK_PREFIX.length))!==pending.id)return;}catch{return;}
+    }else if(isResult){
+      try{
         const encoded=hash.slice(FOOD_SCAN_RETURN_PREFIX.length);
-        if(encoded.length>3000)return false;
+        if(encoded.length>3000)return;
         payload=JSON.parse(decodeURIComponent(encoded));
-      }catch{return false;}
-      if(payload?.request!==pending.id||!['test','complete','cancel'].includes(payload.status))return false;
-    }
-    try {
-      if(!foodScanEditorIsCurrent(pending))restoreFoodScanEditor(pending.draft);
+      }catch{return;}
+      if(payload?.request!==pending.id||!['test','complete','cancel'].includes(payload.status))return;
+      if(payload.status!=='cancel'&&!validFoodScanResult(payload))return;
+    }else if(current)return;
+    scanHandoffRunning=true;
+    try{
+      if(!current)restoreFoodScanEditor(pending.draft);
       const review=document.getElementById('food-review');
-      if(!review||review.hidden)return false; // Keep valid result to retry later.
-      liveFoodScanRequest=pending.id;
+      if(!review||review.hidden||entryBackdrop.hidden)return;
+      liveFoodScanRequest=pending.id;liveFoodScanEditor=review.dataset.scanEditor;
+      const status=review.querySelector('#food-np-status');
       if(isMissing){
-        const status=document.getElementById('food-np-status');
-        if(status){status.classList.add('is-error');
-          status.textContent='Companion did not open. Your Food Item draft is restored; use the photograph option or retry.';}
-      }else if(payload.status==='test'||payload.status==='complete'){
-        if(!applyFoodScanResult(payload,pending.draft.form))return false;
+        status.classList.add('is-error');
+        status.textContent='Companion did not open. Your Food Item draft is restored; use the photograph option or retry.';
+      }else if(isResult&&payload.status!=='cancel'){
+        if(!applyFoodScanResult(payload,pending.draft.form))return;
+      }else if(isResult){
+        status.classList.remove('is-error');
+        status.textContent='Scan cancelled. Your previous Food Item values were preserved.';
+      }else{
+        status.classList.add('is-error');
+        status.textContent='Your Food Item draft is restored, but no scanner results were received. You can retry the scan or continue editing; no readings were applied.';
+        return; // A delayed valid callback may still arrive for this editor.
       }
-      else {
-        const status=document.getElementById('food-np-status');
-        if(status){status.classList.remove('is-error');
-          status.textContent='Scan cancelled. Your previous Food Item values were preserved.';}
-      }
-    }catch(error){
-      console.error('PieChart scan return could not restore its Food Item:',error);
-      return false;
-    }
-    // Clear only after the editor and the result have actually been handled.
-    history.replaceState(history.state,'',location.pathname+location.search);
-    try {localStorage.removeItem(FOOD_SCAN_HANDOFF_KEY);}catch{}
-    liveFoodScanRequest=null;
-    return true;
+      clearFoodScanHandoff();
+    }catch(error){console.error('PieChart could not restore its Food Item draft:',error);}
+    finally{scanHandoffRunning=false;}
   }
-  function recoverInterruptedFoodScan(){
-    const pending=pendingFoodScan();
-    if(!pending||document.hidden)return;
-    if(pending.draft?.diaryDate&&!window.PieChartDB)return;
-    // Process a delayed return first; otherwise keep the request pending so a
-    // late valid callback can still be applied without overwriting another item.
-    if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX)){
-      receiveFoodScanReturn();return;
-    }
-    if(foodScanEditorIsCurrent(pending))return;
-    try {
-      restoreFoodScanEditor(pending.draft);
-      liveFoodScanRequest=pending.id;
-      const status=document.getElementById('food-np-status');
-      if(status){status.classList.add('is-error');
-        status.textContent='Your Food Item draft is restored, but no scanner results were received. ' +
-          'You can retry the scan or continue editing; no readings were applied.';}
-    }catch(error){console.error('PieChart could not recover its Food Item draft:',error);}
-  }
-
   function restoreFoodScanEditor(draft){
     if(!draft?.item||!draft.form)return;
-    if(draft.selectedDay&&window.PieChartShared.validDay(draft.selectedDay,localDay())){
-      try {setViewingDate(draft.selectedDay);}catch{}
+    const date=draft.diaryDate||draft.selectedDay;
+    if(date&&window.PieChartShared.validDay(date,localDay())&&date!==activeDate()){
+      // The historical graph may not yet be ready; its temporary range must
+      // not change the diary date of the user's outstanding operation.
+      try{setViewingDate(date);}catch{
+        selectedDay=date===localDay()?null:date;
+        datePickMode=false;datePreviewDay=null;updateDateControls();
+      }
     }
     if(!entryBackdrop.hidden)dismissEntry();
+    if(!draft.diaryDate)openSettingsPage();
     openFoodLibrary(false,!!draft.diaryDate,draft,draft.diaryKind);
-    const status=document.getElementById('food-np-status');
-    if(status)status.textContent='Unsaved Food Item draft restored after returning from the companion.';
   }
 
   // One Recorded -> Search structure for Today's Food and Today's Activities.
@@ -2874,7 +2896,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         return waterView?info.containsWater:info.namedWaterMl<=(diaryDb?.state.waterFavouriteThreshold??100);
       }catch{return !waterView;}
     };
-    const recordFdm=item=>openFoodRecord(item,diaryKind);
+    const recordFdm=item=>{abandonCurrentFoodScan();openFoodRecord(item,diaryKind);};
     clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
     const foodSearchMarkup='<div class="food-lookup-controls"><input class="food-search" id="food-library-search" type="search" autocomplete="off" aria-label="Search food name or barcode" placeholder="Food name or barcode" spellcheck="false"><button id="food-camera" type="button" title="Use camera to scan a barcode">Scan</button></div>';
     showEntry('Food library',`<div class="food-library-panel">
@@ -2937,6 +2959,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     function backLibraryView(){
       if(!libraryViews.depth)return false;
+      abandonCurrentFoodScan();
       stopBarcodeScan();clearTimeout(foodSearchTimer);foodFetchGeneration++;
       libraryViews.back();
       if(diaryDate)setDailyNavigation(libraryViews.current==='browse'?diaryKind:null);
@@ -3208,6 +3231,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     // Reset the shared search after a save. A newly added FDM immediately opens
     // its recording screen; an ingredient returns to its unfinished recipe.
     function readyForNextFoodSearch({focusSearch=true}={}){
+      abandonCurrentFoodScan();
       stopBarcodeScan();clearTimeout(foodSearchTimer);foodFetchGeneration++;
       libraryViews.reset();
       compose.onsubmit=null;review.onsubmit=null;
@@ -3226,7 +3250,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     // Shared five-card nutrient presentation for all FDM editors. Food Items
     // have editable per-100 figures; recipes show calculated whole-recipe totals.
     // Keeping a single renderer prevents the views from diverging again.
-    function fdmNutrientCards(values={}, {editable=false, origins={}}={}){
+    function fdmNutrientCards(values={}, {editable=false}={}){
       const order=[['calories','Energy'],['protein','Protein'],['fats','Fat'],['carbs','Carbs'],['fibre','Fibre']];
       const numericValue=(value)=>Number.isFinite(value)?roundFood(value):'';
       const inputRow=(id,value,unit,label,{required=false,initial=false,whole=false}={})=>
@@ -3243,24 +3267,24 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           (isEnergy?`<div class="food-energy-fields">${textRow(kj,'kJ')}${textRow(values.calories,'Cal',true,true)}</div>`:textRow(values[key],'g'));
         const footer=editable&&key==='fibre'?
           '<button type="button" id="food-estimate-fibre" class="food-fibre-estimate-button" aria-label="Provide fibre estimate" title="Provide fibre estimate">Estimate</button>':'';
-        return `<div class="food-nutrient-row ${isEnergy?'food-nutrient-energy ':''}${editable&&['estimated','missing'].includes(origins[key])?'is-estimated ':''}" ${editable?`id="food-row-${key}"`:''} data-nutrient="${key}">
+        return `<div class="food-nutrient-row ${isEnergy?'food-nutrient-energy ':''}" ${editable?`id="food-row-${key}"`:''} data-nutrient="${key}">
           ${editable?`<label class="food-card-label" for="${isEnergy?'food-energy-kj':'food-n-'+key}">${name}</label>`:`<span class="food-card-label">${name}</span>`}
           <div class="food-card-values${footer?' has-estimate':''}">${main}${footer?`<div class="food-card-footer">${footer}</div>`:''}</div></div>`;
       }).join('');
       return `<div class="food-nutrition ${editable?'is-editable':'is-readonly'}" aria-label="${editable?'Nutrition values per 100 grams or millilitres':'Calculated nutrition for the entire recipe'}">${cards}</div>`;
     }
 
-    function openRecipeEditor(type,existing=null,searchName=''){
+    function openRecipeEditor(type,existing=null,searchName='',restored=null){
       clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
       enterLibraryView('compose', 'Make '+type);
       const editing=!!existing;
       const parentId=existing?.linked?existing.parentId:null;
       const originalParent=parentId?approvedFoods.find(x=>x.id===parentId):null;
-      const draftId=existing?.id||newFoodId();
-      let draft=editing?recipeIngredients(existing):[];
+      const draftId=restored?.id||existing?.id||newFoodId();
+      let draft=restored?copyRecipeRows(restored.components):editing?recipeIngredients(existing):[];
       const label=type.toLowerCase();
       entryHeading.textContent=(editing?'Edit ':'Make a ')+type;
-      const defaultName=existing?.name||foodCapitalCase(searchName);
+      const defaultName=restored?.name??existing?.name??foodCapitalCase(searchName);
       compose.innerHTML=`${editing?`<button type="button" class="food-record-action" id="recipe-record">Record serving of ${safe(foodCapitalCase(existing.name))}</button>`:''}<div class="food-field"><label for="recipe-name">${type} name</label><input id="recipe-name" maxlength="160" required value="${safe(defaultName)}"></div>
         <div class="food-preferences-row wide"><label class="form-toggle"><input type="checkbox" id="recipe-favourite" ${existing?.favorite?'checked':''}> Favourite</label></div>
         <div class="recipe-lines" id="recipe-lines"></div>
@@ -3273,6 +3297,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         <div class="food-review-actions"><button type="button" class="entry-cancel" id="recipe-back">Back</button><button type="submit" class="entry-affirm" id="recipe-save">Save ${label}</button></div>
         ${editing?'<button type="button" class="food-secondary-action" id="recipe-delete">Remove from library</button>':''}`;
       const nameField=compose.querySelector('#recipe-name');
+      if(restored){
+        compose.querySelector('#recipe-favourite').checked=!!restored.favorite;
+        const link=compose.querySelector('#recipe-stay-linked');if(link)link.checked=!!restored.linked;
+      }
       nameField.addEventListener('blur',()=>{nameField.value=foodCapitalCase(nameField.value);});
       if(editing)nameField.addEventListener('input',()=>{
         compose.querySelector('#recipe-record').textContent='Record serving of '+(foodCapitalCase(nameField.value)||existing.name);
@@ -3346,8 +3374,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       // same nutrition review used by the main library, then returns here.
       function chooseNewIngredient(item,kind){
         if(kind==='local'){addIngredient(item);return;}
-        openFoodReview(item,false,saved=>addIngredient(saved));
+        const parentScroll=entryContent.scrollTop;
+        openFoodReview(item,false,saved=>addIngredient(saved),()=>({...snapshotRecipe(),scroll:parentScroll}));
       }
+      function snapshotRecipe(){return {type,existing,id:draftId,name:nameField.value,
+        favorite:compose.querySelector('#recipe-favourite').checked,linked:!!compose.querySelector('#recipe-stay-linked')?.checked,
+        components:copyRecipeRows(draft),search:picker.value,scroll:entryContent.scrollTop};}
       const recipeSearch=attachFoodSearch({searchInput:picker,resultContainer:suggestions,
         scanButton:compose.querySelector('#recipe-camera'),scanContainer:compose,accept:eligible,
         onPick:chooseNewIngredient,onCreate:item=>chooseNewIngredient(item,'manual')});
@@ -3448,7 +3480,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         });
       };
       renderLines();
+      if(restored){picker.value=restored.search||'';entryContent.scrollTop=restored.scroll||0;}
       recipeSearch.render();
+      return {addIngredient,snapshotRecipe};
     }
 
     function appendMeasureRow(label='',amount=''){
@@ -3483,7 +3517,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       row.querySelector('.measure-remove').addEventListener('click',()=>row.remove());
       document.getElementById('food-measures').append(row);
     }
-    function openFoodReview(item,isLocal,onSaved=null){
+    function openFoodReview(item,isLocal,onSaved=null,snapshotRecipe=null,scanRestore=null){
       // Use a private draft. OCR edits and Back must never mutate an approved record.
       item={...item,values:{...(item.values||{})},origins:{...(item.origins||{})}};
       clearTimeout(foodSearchTimer);foodFetchGeneration++;
@@ -3496,6 +3530,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         }
       }
       enterLibraryView('review','Food Item');
+      review.dataset.scanEditor=newFoodId();
+      review.scanUndo=null;
       review.dataset.testNutrition='false';
       const src=isLocal?item.source:item.source||'Manual entry';
       const reviewNameWarning=item.nameNeedsReview?'<p class="food-list-message">This barcode record has no English product name. Check the name against the package before saving.</p>':'';
@@ -3526,7 +3562,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           <div class="food-field"><label for="food-base-unit">Values per 100</label><select id="food-base-unit"><option value="g">Grams</option><option value="mL">Millilitres</option></select></div>
         </div>
         ${reviewNameWarning}
-        ${fdmNutrientCards(item.values,{editable:true,origins:item.origins})}
+        ${fdmNutrientCards(item.values,{editable:true})}
         <div class="food-fibre-reference" id="food-fibre-reference" role="status" aria-live="polite"></div>
         <div class="food-field">
           <button class="food-np-scan" type="button" id="food-photo-nutrients">Scan nutrition panel</button>
@@ -3546,17 +3582,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         ${isLocal?'<button class="food-secondary-action" id="food-remove" type="button">Remove from my library</button>':''}
         <div class="food-review-actions"><button class="entry-cancel" id="food-back" type="button">Back</button><button class="entry-affirm" id="food-approve" type="submit">${isLocal?'Save changes':'Add to library'}</button></div>`;
       document.getElementById('food-base-unit').value=item.baseUnit||'g';
-      document.getElementById('food-base-unit').addEventListener('change',()=>{
-        const suffix=document.getElementById('food-base-unit').value;
-        review.querySelectorAll('.food-measure-row').forEach(row=>{
-          row.querySelector('.food-measure-unit').textContent=suffix;
-          row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one familiar unit');
-        });
-      });
+      document.getElementById('food-base-unit').addEventListener('change',()=>refreshFoodMeasureUnits(review));
       document.getElementById('food-name').addEventListener('blur',e=>{e.target.value=reviewFoodName(e.target.value);});
-      if(isLocal)document.getElementById('food-name').addEventListener('input',event=>{
-        document.getElementById('food-record-serving').textContent='Record serving of '+(reviewFoodName(event.target.value)||initialFoodName);
-      });
+      review.refreshRecordTitle=isLocal?()=>{
+        review.querySelector('#food-record-serving').textContent='Record serving of '+(reviewFoodName(review.querySelector('#food-name').value)||initialFoodName);
+      }:null;
+      if(isLocal)document.getElementById('food-name').addEventListener('input',review.refreshRecordTitle);
       // Percentage of the mass remaining after listed nutrients. Unchecked => zero.
       // Water itself defaults to 100% for older records or newly named Water items.
       const waterCheckbox=document.getElementById('food-counts-as-water');
@@ -3564,7 +3595,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const waterPercent=document.getElementById('food-water-percent');
       const waterPreview=document.getElementById('food-water-preview');
       const nameInput=document.getElementById('food-name');
-      let waterTouched=false;
+      let waterTouched=!!scanRestore?.waterTouched;
       const initialPercent=waterPercentOf(item);
       waterCheckbox.checked=initialPercent>0;
       waterPercent.value=initialPercent>0?initialPercent:100;
@@ -3610,7 +3641,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       document.getElementById('food-photo-fallback').addEventListener('click',()=>photoInput.click());
       photoButton.addEventListener('click',()=>{
         if(!androidCompanionMode){photoInput.click();return;}
-        launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status:photoStatus});
+        launchFoodScanHandoff({item,fibreEstimate,waterTouched,isLocal,diaryDate,diaryKind,review,status:photoStatus,recipe:snapshotRecipe?.()||null,search:input.value});
       });
       const columnChoice=document.getElementById('food-np-choice');
       const columnImage=document.getElementById('food-np-choice-image');
@@ -3623,24 +3654,24 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       // after the user explicitly chooses the per-100 column on the photo.
       function applyLabelRecognition(parsed){
         review.dataset.testNutrition='false';
-        document.getElementById('food-scan-restore-values').hidden=true;
+        setFoodScanUndo(review,null);
         const values=parsed.values,edited=[];
         for(const field of parsed.uncertainFields||[]){
           const control=document.getElementById('food-n-'+field);
-          if(control){control.value='';document.getElementById('food-row-'+field)?.classList.add('is-estimated');}
+          if(control)control.value='';
         }
         if(Number.isFinite(values.energyKj)||Number.isFinite(values.calories)){
           if(Number.isFinite(values.energyKj))energyKjInput.value=roundFood(values.energyKj);
           if(Number.isFinite(values.calories))calorieInput.value=roundFood(values.calories);
           else if(Number.isFinite(values.energyKj))calorieInput.value=+(window.PieChartShared.kjToKcal(values.energyKj)).toFixed(2);
           else energyKjInput.value=+(window.PieChartShared.kcalToKj(values.calories)).toFixed(2);
-          edited.push('Energy');document.getElementById('food-row-calories').classList.add('food-np-changed');
+          edited.push('Energy');
           item.origins={...item.origins,calories:'label-reviewed'};
         }
         for(const [field,label] of [['protein','Protein'],['fats','Fat'],['carbs','Carbohydrate'],['fibre','Fibre']]){
           if(!Number.isFinite(values[field]))continue;
           const control=document.getElementById('food-n-'+field);
-          control.value=roundFood(values[field]);document.getElementById('food-row-'+field).classList.add('food-np-changed');
+          control.value=roundFood(values[field]);
           item.origins={...item.origins,[field]:'label-reviewed'};
           if(field==='fibre'){fibreEstimate=null;showFibreSource();}
           edited.push(label);
@@ -3712,7 +3743,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         }finally{photoButton.disabled=false;}
       });
       // Food-group estimates populate the editable draft, never save automatically.
-      let fibreEstimate=item.fibreEstimate&&typeof item.fibreEstimate==='object'?{...item.fibreEstimate}:null;
+      const initialEstimate=scanRestore?scanRestore.fibreEstimate:item.fibreEstimate;
+      let fibreEstimate=initialEstimate&&typeof initialEstimate==='object'?{...initialEstimate}:null;
       let fibreGroupOverride='';
       let fibrePreparationOverride='';
       const fibreField=document.getElementById('food-n-fibre');
@@ -3725,7 +3757,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.118';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.119';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -3856,7 +3888,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(fibreEstimate&&fibreField.value.trim()!==''&&Number(fibreField.value)===fibreEstimate.value)fibreField.value='';
         fibreEstimate=null;fibreGroupOverride='';fibrePreparationOverride='';
         if(item.origins.fibre==='estimated')item.origins.fibre='missing';
-        document.getElementById('food-row-fibre').classList.add('is-estimated');
         updateWaterPreview();
         showFibreSource('Food details changed. Select Provide estimate for a new suggestion.');
       }
@@ -3871,12 +3902,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       // Do not round-trip through the display: the last explicitly entered unit wins.
       const energyKjInput=document.getElementById('food-energy-kj');
       const calorieInput=document.getElementById('food-n-calories');
-      function refreshDisplayedCalories(){
-        const label=document.getElementById('food-whole-calories');
-        if(!label)return;
-        const number=Number(calorieInput.value);
-        label.textContent=calorieInput.value.trim()!==''&&Number.isFinite(number)?Math.round(number).toLocaleString('en-NZ'):'';
-      }
+      const refreshDisplayedCalories=()=>refreshFoodCalorieReadout(review);
       calorieInput.addEventListener('input',refreshDisplayedCalories);
       const fmt=n=>Number(n.toFixed(2)).toString();
       calorieInput.addEventListener('input',()=>{
@@ -3888,12 +3914,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         calorieInput.value=raw!==''&&Number.isFinite(value)&&value>=0?fmt(window.PieChartShared.kjToKcal(value)):'';
         calorieInput.dispatchEvent(new Event('change',{bubbles:false}));
         refreshDisplayedCalories();
-      });
-      nutrientKeys.forEach(k=>{
-        document.getElementById('food-n-'+k).addEventListener('input',e=>{
-          const row=document.getElementById('food-row-'+k);
-          row.classList.toggle('is-estimated',item.origins?.[k]==='missing'||item.origins?.[k]==='estimated');
-        });
       });
       // Record the currently edited values, not an older shared Food Item snapshot.
       // Validation happens in collectFoodDraft, shared with the Save flow below.
@@ -4019,7 +4039,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     render();
     if(scanRestore){
-      openFoodReview(scanRestore.item,!!scanRestore.isLocal);
+      if(typeof scanRestore.search==='string'){input.value=scanRestore.search;render();}
+      if(scanRestore.recipe){
+        const parent=scanRestore.recipe;
+        const restoredRecipe=openRecipeEditor(parent.type,parent.existing,parent.name,parent);
+        openFoodReview(scanRestore.item,!!scanRestore.isLocal,restoredRecipe.addIngredient,()=>({...restoredRecipe.snapshotRecipe(),scroll:parent.scroll}),scanRestore);
+      }else openFoodReview(scanRestore.item,!!scanRestore.isLocal,null,null,scanRestore);
       restoreFoodScanForm(review,scanRestore.form);
     }
   }
@@ -4451,6 +4476,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     entryBackdrop.hidden=false;entryContent.scrollTop=0;fitEntryToVisibleViewport();
   }
   function dismissEntry(){
+    abandonCurrentFoodScan();
     stopEntryGestures();
     entryCleanup?.();entryCleanup=null;
     entryScreens.clear();libraryBackHandler=null;
@@ -4469,12 +4495,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     document.querySelectorAll('.fdm-save-dialog,.activity-save-popup,.activity-step-dialog').forEach(node=>{
       node.close?.();node.remove();
     });
-    // Do not carry an unfinished handoff from a known ended account to its
-    // successor. The normal scanner return lifecycle is otherwise unchanged.
-    liveFoodScanRequest=null;
-    try{localStorage.removeItem(FOOD_SCAN_HANDOFF_KEY);}catch{}
-    if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))
-      history.replaceState(history.state,'',location.pathname+location.search);
+    // Do not carry an unfinished handoff from an ended account to its successor.
+    clearFoodScanHandoff();
   }
   closeEntry.addEventListener('click',backEntry);
   entryBackdrop.addEventListener('pointerdown',e=>{if(e.target===entryBackdrop)backEntry();});
@@ -5156,19 +5178,20 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   draw();
   // Android may reopen the existing PWA, a different browser tab, or a new
   // PWA instance. Reconcile a pending draft on every foreground transition.
+  let scanReconcileQueued=false;
   function handleFoodScanForeground(){
-    if(document.hidden)return;
-    if(!receiveFoodScanReturn())recoverInterruptedFoodScan();
+    if(document.hidden||scanReconcileQueued)return;
+    scanReconcileQueued=true;
+    queueMicrotask(()=>{scanReconcileQueued=false;reconcileFoodScanHandoff();});
   }
   window.addEventListener('hashchange',handleFoodScanForeground);
   window.addEventListener('pageshow',handleFoodScanForeground);
-  window.addEventListener('focus',handleFoodScanForeground);
   document.addEventListener('visibilitychange',handleFoodScanForeground);
   window.addEventListener('piechart-db-state',handleFoodScanForeground);
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.118" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.118"></script>
+<script src="piechart-updates.js?v=0.1.119" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.119"></script>
 </body>
 </html>

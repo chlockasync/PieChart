@@ -236,4 +236,115 @@ with sync_playwright() as p:
     threshold=page.locator('#water-favourite-threshold');threshold.dblclick();threshold.fill('250');threshold.press('Enter')
     assert page.evaluate('window.PieChartDB.state.waterFavouriteThreshold')==250
     assert_clean(errors);page.close();print('PASS shared measure settings add, rename, reorder, remove and personal configuration')
+    # Simulate the Android intent/return and browser storage at the transport
+    # boundary only. Run the real form, lifecycle, and validation handlers.
+    import json
+    from urllib.parse import quote
+    key='piechartFoodScanHandoffV1'
+    def notify(page,mode=None):
+        page.evaluate("mode=>{if(mode)PieChartDB.state.mode=mode;window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:PieChartDB.state}));}",mode)
+    def scan_page(pending=None,hash='',uid='food-editor-test',mode='connected'):
+        page=browser.new_page(viewport={'width':390,'height':850},user_agent='Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36')
+        errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        storage={} if pending is None else {key:json.dumps(pending)}
+        fixture2='''<script>
+        window.__scanStore=STORAGE;
+        window.__scanLocation={protocol:'https:',pathname:'/PieChart/index.html',search:'',hash:HASH,href:'https://chlockasync.github.io/PieChart/index.html'+HASH};
+        window.__scanHistory={state:null,replaceState(){window.__scanLocation.hash='';}};
+        window.__scanStorage={getItem:k=>Object.hasOwn(window.__scanStore,k)?window.__scanStore[k]:null,setItem:(k,v)=>{window.__scanStore[k]=String(v)},removeItem:k=>{delete window.__scanStore[k]}};
+        PieChartDB.state.uid=UID;PieChartDB.state.mode=MODE;
+        </script>'''.replace('STORAGE',json.dumps(storage)).replace('HASH',json.dumps(hash)).replace('UID',json.dumps(uid)).replace('MODE',json.dumps(mode))
+        pattern=r'(<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing\. \*/\s*\(\(\) => \{\s*\'use strict\';)'
+        test_html,n=re.subn(pattern,lambda m:fixture2+m.group(1)+"\nconst location=window.__scanLocation,history=window.__scanHistory,localStorage=window.__scanStorage;",html)
+        assert n==1 and test_html.count('window.location.href=intent;')==1
+        test_html=test_html.replace('window.location.href=intent;','window.__scanIntent=intent;')
+        page.set_content(test_html,wait_until='domcontentloaded',timeout=30000);notify(page)
+        return page,errors
+    def start_scan(page):
+        page.locator('#food-photo-nutrients').click()
+        saved=page.evaluate('key=>JSON.parse(window.__scanStore[key])',key)
+        assert saved['owner']['uid']=='food-editor-test' and page.evaluate('window.__scanIntent.startsWith("intent://scan?")')
+        return saved
+    def callback(saved,status='complete',**changes):
+        result={'request':saved['id'],'status':status,'basis':'mL','fields':{
+            'energy':{'printed':'200','unit':'kcal','status':'confirmed'},'protein':{'printed':'4.5','unit':'g','status':'provisional'},
+            'fat':{'printed':'2','unit':'g','status':'confirmed'},'carbohydrate':{'printed':'33','unit':'g','status':'confirmed'},'fibre':{'printed':None,'unit':'g','status':'not_found'}}}
+        result.update(changes);return '#piechart-scan-return='+quote(json.dumps(result),safe='')
+    def deliver(page,hash):
+        page.evaluate("hash=>{window.__scanLocation.hash=hash;window.dispatchEvent(new Event('hashchange'));}",hash)
+    def field(page,name):return page.locator('#food-'+name)
+    def gone(page):return page.evaluate('key=>!Object.hasOwn(window.__scanStore,key)',key)
+    def open_library(page):
+        page.locator('.settings-button:not(.date-button)').first.click();page.locator('#settings-food-library').click()
+    # Existing page: do not recreate the editor, and do not save automatically.
+    page,errors=scan_page();open_library(page);open_item(page)
+    field(page,'name').fill('Unsaved Rice');page.locator('.measure-name').fill('My Cup')
+    page.locator('.measure-grams').dblclick();page.locator('.measure-grams').fill('175')
+    field(page,'n-protein').dblclick();field(page,'n-protein').fill('3.1')
+    page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')")
+    saved=start_scan(page);deliver(page,callback(saved))
+    assert field(page,'n-protein').input_value()=='4.5'
+    assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
+    assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup'
+    assert page.locator('.measure-grams').input_value()=='175' and field(page,'n-fibre').input_value()==''
+    assert field(page,'base-unit').input_value()=='mL' and field(page,'energy-kj').input_value()=='836.8'
+    assert page.locator('#food-whole-calories').inner_text()=='200' and 'Check Protein' in page.locator('#food-np-status').inner_text()
+    assert page.locator('.food-unit-input').evaluate_all("els=>els.every(el=>getComputedStyle(el).borderColor==='rgba(0, 0, 0, 0)' && getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')")
+    assert gone(page) and not page.evaluate('window.__writes.library.length')
+    field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');deliver(page,callback(saved));notify(page)
+    assert field(page,'n-protein').input_value()=='6.1'
+    page.locator('#food-scan-restore-values').click();assert field(page,'n-protein').input_value()=='3.1' and field(page,'base-unit').input_value()=='g'
+    assert page.locator('#food-whole-calories').inner_text()=='115'
+    assert_clean(errors);page.close();print('PASS scanner live editor, result, confidence, uniform fields, duplicate and Undo',flush=True)
+    # Fresh page must wait for the same authorised account.
+    page,errors=scan_page(saved,callback(saved),mode='checking-membership');assert page.locator('#food-review').count()==0 and not gone(page)
+    notify(page,'connected');assert page.locator('#food-review').is_visible()
+    assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup' and field(page,'n-protein').input_value()=='4.5'
+    page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')");notify(page);page.evaluate("window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'))")
+    assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
+    page.locator('#food-back').click();page.locator('#entry-close').click();assert page.locator('#settings-food-library').is_visible()
+    assert_clean(errors);page.close();print('PASS scanner fresh page account readiness, single restoration, Settings navigation',flush=True)
+    page,errors=scan_page(saved,callback(saved),uid='other-user',mode='checking-membership');notify(page,'connected')
+    assert page.locator('#food-review').count()==0 and gone(page);assert_clean(errors);page.close();print('PASS scanner account isolation',flush=True)
+    for hash,message in [(callback(saved,status='cancel'),'Scan cancelled'),('#piechart-scan-missing='+saved['id'],'Companion did not open')]:
+        page,errors=scan_page(saved,hash,mode='checking-membership');notify(page,'connected')
+        assert field(page,'n-protein').input_value()=='3.1' and message in page.locator('#food-np-status').inner_text() and gone(page)
+        assert_clean(errors);page.close()
+    page,errors=scan_page(saved,callback(saved,request='wrong'),mode='checking-membership');notify(page,'connected')
+    assert page.locator('#food-review').count()==0 and not gone(page);deliver(page,callback(saved));assert field(page,'n-protein').input_value()=='4.5'
+    assert_clean(errors);page.close()
+    page,errors=scan_page(saved,'',mode='checking-membership');notify(page,'connected');assert field(page,'n-protein').input_value()=='3.1'
+    page.locator('#food-back').click();assert gone(page);deliver(page,callback(saved));assert page.locator('#food-review').is_hidden()
+    assert_clean(errors);page.close();print('PASS scanner cancel, missing, invalid and abandoned return',flush=True)
+    page,errors=scan_page();open_library(page)
+    page.locator('#food-library-search').fill('Scanner Dish');page.locator('#food-make-dish').click();page.locator('#recipe-favourite').check()
+    page.locator('#recipe-item-search').fill('Apple');page.locator('#recipe-pick-list .food-result').filter(has_text='Apple').first.click()
+    page.locator('#recipe-item-search').fill('Scanner Ingredient');page.locator('#recipe-pick-list .food-create-row').first.click()
+    recipe_saved=start_scan(page);assert recipe_saved['draft']['recipe']['name']=='Scanner Dish' and len(recipe_saved['draft']['recipe']['components'])==1
+    assert_clean(errors);page.close()
+    page,errors=scan_page(recipe_saved,callback(recipe_saved),mode='checking-membership');notify(page,'connected')
+    assert page.locator('#food-review').is_visible();field(page,'n-fibre').dblclick();field(page,'n-fibre').fill('1');page.locator('#food-approve').click()
+    assert page.locator('#food-compose').is_visible() and page.locator('#recipe-name').input_value()=='Scanner Dish' and page.locator('#recipe-favourite').is_checked()
+    assert page.locator('#recipe-lines .recipe-line').count()==2 and 'Scanner Ingredient' in page.locator('#recipe-lines').inner_text()
+    assert not page.evaluate('window.__writes.record.length');assert_clean(errors);page.close();print('PASS scanner nested Dish draft and ingredient save route',flush=True)
+    # Returning to a Water diary retains the originating metric and calendar day.
+    page,errors=scan_page()
+    page.evaluate("""()=>{const st=PieChartDB.state;const date=new Date();date.setDate(date.getDate()-3);st.weights=[{id:'history',date:date.toISOString().slice(0,10),kg:75}];st.graphRevision++;st.graphChange={all:true};window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));}""")
+    page.wait_for_timeout(100) # allow the graph's scheduled reconciliation
+    page.locator('.metric[data-key="water"]').dblclick()
+    page.locator('#entry-day-prev').click()
+    page.locator('#food-library-search').fill('Scanner Water');page.locator('#food-result-groups .food-create-row').first.click()
+    field(page,'counts-as-water').check();field(page,'base-unit').select_option('mL')
+    page.locator('.measure-name').fill('Bottle');page.locator('.measure-grams').dblclick();page.locator('.measure-grams').fill('850')
+    water_saved=start_scan(page);assert water_saved['draft']['diaryKind']=='water' and water_saved['draft']['diaryDate']==water_saved['draft']['selectedDay'] and water_saved['draft']['selectedDay']
+    assert_clean(errors);page.close()
+    page,errors=scan_page(water_saved,callback(water_saved,status='cancel'),mode='checking-membership');notify(page,'connected')
+    assert field(page,'counts-as-water').is_checked() and field(page,'base-unit').input_value()=='mL'
+    assert page.locator('.food-measure-unit').inner_text()=='mL' and page.locator('.measure-grams').input_value()=='850'
+    page.locator('#food-back').click();assert 'water' in page.locator('#entry-heading').inner_text().lower()
+    assert page.locator('#food-library-search').input_value()=='Scanner Water' and page.locator('#diary-records').is_hidden()
+    assert page.locator('#view-date-label').get_attribute('hidden') is None and page.locator('.screen').evaluate("el=>el.classList.contains('history-view')")
+    page.locator('#food-library-search').fill('');page.locator('#food-library-search').blur()
+    assert page.locator('#diary-records').is_visible()
+    assert_clean(errors);page.close();print('PASS scanner Water diary origin, measures, water allocation and search',flush=True)
     browser.close()
