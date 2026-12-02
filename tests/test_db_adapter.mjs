@@ -13,16 +13,18 @@ const nextTick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve,reject;const promise=new Promise((res,rej)=>{resolve=res;reject=rej});return {promise,resolve,reject};};
 function fixture(){
   const notifications=[];
+  const retryTimers=new Map();let nextTimerId=0;
   const window={dispatchEvent:event=>notifications.push({name:event.type,detail:event.detail}),addEventListener:()=>{}};
   const sandbox={window,navigator:{onLine:true},CustomEvent:class{constructor(type,data){this.type=type;this.detail=data.detail}},
     crypto:{randomUUID:()=> 'generated-12345678'},console,Promise,Date,Number,Object,Map,Set,String,JSON,Error,RegExp,
-    firebaseConfig:{},...sync};
+    setTimeout:(callback,delay)=>{const id=++nextTimerId;retryTimers.set(id,{callback,delay});return id;},
+    clearTimeout:id=>retryTimers.delete(id),firebaseConfig:{},...sync};
   vm.createContext(sandbox);
   vm.runInContext(src+`
 window.__adapterTest={
   inject(store){sdkStore=store;db='MOCK';authEpoch=1;state.mode='connected';state.uid='account-one';state.favoritesLoaded=true;},
   switchAccount(uid){authEpoch++;stopSubscriptions();clearAccount();state.mode='connected';state.uid=uid;state.favoritesLoaded=true;},
-  watchPersonal,watchFoods,watchFavorites,stopAccountSubscriptions,
+  watchPersonal,watchFoods,watchFavorites,stopAccountSubscriptions,handleAuthUser,
   clearAccount,getEpoch:()=>authEpoch,
   auth:{signOutMock(){auth={};sdkAuth={signOut:async()=>true};}}
 };`,sandbox);
@@ -49,7 +51,8 @@ window.__adapterTest={
     docs,metadata,docChanges:()=>changes
   });
   const document=(id,value)=>({id,data:()=>value});
-  return {api:window.PieChartDB,testHooks:window.__adapterTest,events,notifications,emit,collection,document,standardMeta};
+  const retry=()=>{const first=retryTimers.entries().next().value;assert.ok(first,"Expected a scheduled retry");const [id,{callback,delay}]=first;retryTimers.delete(id);callback();return delay;};
+  return {retry,retryTimers,api:window.PieChartDB,testHooks:window.__adapterTest,events,notifications,emit,collection,document,standardMeta};
 }
 
 const food=(name='Banana',favorite=false)=>({id:'food-abc12345',name,type:'Food Item',approved:true,baseUnit:'g',favorite,
@@ -204,3 +207,137 @@ test('shared measure suggestions merge only changed names and do not touch food 
  assert.equal(f.events.single[1].path,'users/account-one/settings/targets');assert.equal(f.events.single[1].data.waterFavouriteThreshold,250);
  f.testHooks.switchAccount('account-two');assert.equal(f.api.state.waterFavouriteThreshold,100);
  });
+
+// Exercise actual authentication and membership handlers, not fixture-only
+// account switching. Snapshot delivery and time remain deterministic.
+function sessionFixture(){
+  const f=fixture(),user={uid:'account-one',email:'one@example.test',displayName:'One'};
+  f.testHooks.handleAuthUser(null);f.testHooks.handleAuthUser(user);
+  const membership=(active,fromCache=false)=>({exists:()=>active!==null,data:()=>({active}),metadata:{fromCache,hasPendingWrites:false}});
+  f.emit('members/account-one',membership(true));
+  const item=f.document('food-abc12345',food());
+  f.emit('approvedFoods',f.collection([item]));
+  const weight=f.document('weight-1',{date:'2026-11-25',kg:70});
+  f.emit('users/account-one/weightEntries',f.collection([weight]));
+  return {...f,user,membership,item,weight};
+}
+const unavailable=()=>Object.assign(Error('Offline'),{code:'unavailable'});
+const denied=()=>Object.assign(Error('Denied'),{code:'permission-denied'});
+const step=(f,id,date,steps)=>f.document(id,{date,steps,complete:false,source:'health_connect'});
+
+test('same authenticated account and inconclusive cached membership retain live data and listeners',()=>{
+  const f=sessionFixture(),state=f.api.state;
+  const graph=state.graphRevision,library=state.libraryRevision,records=state.weights,foods=state.foods;
+  const listeners=[...f.events.subscriptions.values()];
+  const notifications=f.notifications.length;
+  f.testHooks.handleAuthUser({...f.user});
+  assert.equal(f.notifications.length,notifications,'unchanged identity must not broadcast');
+  f.emit('members/account-one',f.membership(null,true));
+  f.emit('members/account-one',f.membership(false,true));
+  f.emit('members/account-one',f.membership(true));
+  assert.equal(state.mode,'connected');assert.equal(state.weights,records);assert.equal(state.foods,foods);
+  assert.equal(state.graphRevision,graph);assert.equal(state.libraryRevision,library);
+  for(const slot of listeners){assert.equal(slot.stopped,false);assert.equal(f.events.subscriptions.get(slot.path),slot);}
+});
+
+test('terminal steps listener failure retries independently, reconciles changes and deletes only authoritative omissions',()=>{
+  const f=sessionFixture(),state=f.api.state,path='users/account-one/dailyTotals';
+  const a=step(f,'a','2026-11-25',100),b=step(f,'b','2026-11-26',200);
+  f.emit(path,f.collection([a,b]));
+  const old=f.events.subscriptions.get(path),weights=f.events.subscriptions.get('users/account-one/weightEntries');
+  const oldGraph=state.graphRevision,oldRows=state.stepDays;
+  old.onError(unavailable());
+  assert.equal(state.mode,'connected');assert.equal(state.stepDays,oldRows);assert.equal(state.graphRevision,oldGraph);
+  assert.match(state.connectionError,/unreachable/);assert.equal(f.retryTimers.size,1);
+  assert.equal(f.retry(),1000);assert.equal(old.stopped,true);assert.equal(weights.stopped,false);
+  old.onChange(f.collection([]));assert.equal(state.stepDays,oldRows,'obsolete listener cannot change data');
+  f.emit(path,f.collection([a],undefined,{fromCache:true,hasPendingWrites:false}));
+  assert.equal(state.stepDays.length,2,'incomplete cache is not deletion');assert.equal(state.graphRevision,oldGraph);
+  const modified=step(f,'a','2026-11-25',350),added=step(f,'c','2026-11-27',500);
+  // Server changes are relative to this new listener, so b is NOT included
+  // as a removed docChange. The retained map still needs that deletion.
+  f.emit(path,f.collection([modified,added],[{type:'modified',doc:modified},{type:'added',doc:added}]));
+  assert.deepEqual([...state.stepDays.map(row=>row.id)],['a','c']);
+  assert.equal(state.stepDays[0].steps,350);assert.equal(state.connectionError,'');
+  assert.deepEqual([...state.graphChange.dates].sort(),['2026-11-25','2026-11-26','2026-11-27']);
+  const rev=state.graphRevision,rows=state.stepDays;
+  f.events.subscriptions.get(path).onError(unavailable());f.retry();
+  f.emit(path,f.collection([modified,added]));
+  assert.equal(state.stepDays,rows);assert.equal(state.graphRevision,rev,'unchanged server replay does not redraw');
+});
+
+test('library failure preserves loaded definitions and unrelated listeners through retry',()=>{
+  const f=sessionFixture(),state=f.api.state,original=state.foods,rev=state.libraryRevision;
+  const weights=f.events.subscriptions.get('users/account-one/weightEntries');
+  f.events.subscriptions.get('approvedFoods').onError(unavailable());
+  assert.equal(state.mode,'connected');assert.equal(state.foods,original);assert.equal(weights.stopped,false);
+  f.retry();f.emit('approvedFoods',f.collection([],[],{fromCache:true,hasPendingWrites:false}));
+  assert.equal(state.foods,original);assert.equal(state.libraryRevision,rev);
+  f.emit('approvedFoods',f.collection([f.item]));
+  assert.equal(state.libraryRevision,rev);assert.equal(state.connectionError,'');
+  f.events.subscriptions.get('approvedFoods').onError(unavailable());f.retry();
+  f.emit('approvedFoods',f.collection([],[]));
+  assert.equal(state.foods.length,0);assert.ok(state.libraryRevision>rev);
+});
+
+test('retry backoff is bounded, cancels on account switch, and rejects late callbacks',()=>{
+  const f=sessionFixture(),path='users/account-one/weightEntries';
+  const slot=f.events.subscriptions.get(path);
+  const delays=[];
+  for(let i=0;i<8;i++){f.events.subscriptions.get(path).onError(unavailable());delays.push(f.retry());}
+  assert.deepEqual(delays,[1000,2000,4000,8000,16000,32000,60000,60000]);
+  f.events.subscriptions.get(path).onError(unavailable());
+  f.testHooks.handleAuthUser({uid:'account-two'});
+  assert.equal(f.retryTimers.size,0);assert.equal(f.api.state.connectionError,'');
+  assert.equal(f.api.state.uid,'account-two');assert.equal(f.api.state.weights.length,0);
+  slot.onChange(f.collection([f.weight]));slot.onError(denied());
+  assert.equal(f.api.state.weights.length,0);assert.equal(f.api.state.mode,'checking-membership');
+  f.emit('members/account-two',f.membership(true));
+  f.emit('approvedFoods',f.collection([]));
+  f.testHooks.handleAuthUser(null);
+  assert.equal(f.api.state.uid,'');assert.equal(f.api.state.mode,'signed-out');
+  assert.equal(f.retryTimers.size,0);
+});
+
+test('confirmed revocation invalidates same-UID data; cached active membership cannot restore access',()=>{
+  const f=sessionFixture(),state=f.api.state,old=f.events.subscriptions.get('users/account-one/weightEntries');
+  const revision=state.graphRevision;
+  f.emit('members/account-one',f.membership(false));
+  assert.equal(state.mode,'not-authorized');assert.equal(state.uid,'account-one');
+  assert.equal(state.weights.length,0);assert.equal(state.foods.length,0);
+  assert.ok(state.graphRevision>revision);assert.equal(old.stopped,true);
+  old.onChange(f.collection([f.weight]));assert.equal(state.weights.length,0);
+  f.emit('members/account-one',f.membership(true,true));assert.equal(state.mode,'not-authorized');
+  assert.equal(f.events.subscriptions.get('users/account-one/weightEntries'),old);
+  f.emit('members/account-one',f.membership(true));
+  assert.notEqual(f.events.subscriptions.get('users/account-one/weightEntries'),old);
+  f.emit('approvedFoods',f.collection([f.item]));assert.equal(state.mode,'connected');
+});
+
+test('required-path access denial fails closed and rechecks membership, optional measure denial does not',()=>{
+  const f=sessionFixture(),state=f.api.state;
+  f.events.subscriptions.get('sharedSettings/measureTypes').onError(denied());
+  assert.equal(state.mode,'connected');assert.equal(state.weights[0].kg,70);
+  assert.match(state.measureTypesError,/Access denied/);
+  const oldMember=f.events.subscriptions.get('members/account-one');
+  f.events.subscriptions.get('users/account-one/dailyTotals').onError(denied());
+  assert.equal(state.mode,'not-authorized');assert.equal(state.weights.length,0);assert.equal(oldMember.stopped,true);
+  assert.equal(f.retryTimers.size,1,'obsolete measure retry must be cancelled');f.retry();
+  f.emit('members/account-one',f.membership(true,true));assert.equal(state.mode,'not-authorized');
+  f.emit('members/account-one',f.membership(true));
+  f.emit('approvedFoods',f.collection([f.item]));assert.equal(state.mode,'connected');
+});
+
+test('queued writes survive transient listener errors and stale write callbacks cannot affect revoked sessions',async()=>{
+  const f=sessionFixture(),state=f.api.state;
+  f.emit('users/account-one/settings/favorites',{exists:()=>true,data:()=>({foods:{}}),metadata:f.standardMeta});
+  f.events.deferSingle=true;let message='';f.api.saveFavorite('foods','food-abc12345',true,{onWriteError:m=>message=m});
+  f.events.subscriptions.get('users/account-one/settings/favorites').onError(unavailable());
+  f.testHooks.handleAuthUser({...f.user});
+  assert.equal(state.favorites.foods['food-abc12345'],true);assert.equal(f.api.hasUnsyncedWrites(),true);
+  await assert.rejects(f.api.signOut(),/waiting to sync/);
+  f.emit('members/account-one',f.membership(false));
+  assert.equal(f.api.hasUnsyncedWrites(),true,'pending write remains guarded after access loss');
+  f.events.single[0].deferred.reject(denied());await nextTick();
+  assert.equal(message,'');assert.equal(state.error,'');assert.equal(f.api.hasUnsyncedWrites(),false);
+});

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.117</title>
+  <title>Jules Berne's Pie Chart — v0.1.118</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.117.
+/* Jules Berne's Pie Chart — single visual system, v0.1.118.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -677,17 +677,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.117"></script>
-<script src="au-afcd-r3.js?v=0.1.117"></script>
-<script src="usda-foundation-2026.js?v=0.1.117"></script>
+<script src="nz-concise-2021.js?v=0.1.118"></script>
+<script src="au-afcd-r3.js?v=0.1.118"></script>
+<script src="usda-foundation-2026.js?v=0.1.118"></script>
 
 
-<script src="activity-math.js?v=0.1.117"></script><script src="calorie-budget.js?v=0.1.117"></script>
-<script src="piechart-shared.js?v=0.1.117"></script>
-<script src="piechart-entry-flows.js?v=0.1.117"></script>
-<script src="piechart-fdm-flows.js?v=0.1.117"></script>
-<script src="piechart-chart-data.js?v=0.1.117"></script>
-<script>/* PieChart v0.1.117 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.118"></script><script src="calorie-budget.js?v=0.1.118"></script>
+<script src="piechart-shared.js?v=0.1.118"></script>
+<script src="piechart-entry-flows.js?v=0.1.118"></script>
+<script src="piechart-fdm-flows.js?v=0.1.118"></script>
+<script src="piechart-chart-data.js?v=0.1.118"></script>
+<script>/* PieChart v0.1.118 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -746,7 +746,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }catch{return null;}
   }
   let lastHomeMetrics=readHomeMetricCache();
-  let displayedUid='';
+  let displayedUid='',displayedAccountMode='';
   function privateRecordsReady(state=liveDbState){
     return !!state?.uid&&['weightsLoaded','watersLoaded','foodEntriesLoaded',
       'activityDaysLoaded','stepDaysLoaded','targetsLoaded'].every(k=>state[k]===true);
@@ -875,6 +875,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const state=e.detail;
     const uid=state?.uid||'';
     const wasLive=livePersonalMode,accountChanged=!!uid&&displayedUid!==uid;
+    const endedSession=!!displayedUid&&(displayedUid!==uid||
+      (state.mode==='not-authorized'&&displayedAccountMode!=='not-authorized'));
+    displayedAccountMode=state.mode;
+    if(endedSession)discardAccountViews();
     livePersonalMode=!!uid;
     liveDbState=state;
     if(accountChanged){
@@ -3721,7 +3725,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.117';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.118';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -4454,6 +4458,24 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(entryContent.contains(document.activeElement))document.activeElement.blur();
     entryBackdrop.hidden=true;selectedFood=null;setDailyNavigation(null);
   }
+  // Only a real account boundary invalidates an open private form. A cache
+  // miss or a recovering listener must never dismiss the user's interaction.
+  function discardAccountViews(){
+    if(!entryBackdrop.hidden&&!entryContent.querySelector('#pie-db-controls')){
+      dismissEntry();entryContent.replaceChildren();
+    }else if(entryBackdrop.hidden){
+      entryScreens.clear();entryContent.replaceChildren();
+    }
+    document.querySelectorAll('.fdm-save-dialog,.activity-save-popup,.activity-step-dialog').forEach(node=>{
+      node.close?.();node.remove();
+    });
+    // Do not carry an unfinished handoff from a known ended account to its
+    // successor. The normal scanner return lifecycle is otherwise unchanged.
+    liveFoodScanRequest=null;
+    try{localStorage.removeItem(FOOD_SCAN_HANDOFF_KEY);}catch{}
+    if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))
+      history.replaceState(history.state,'',location.pathname+location.search);
+  }
   closeEntry.addEventListener('click',backEntry);
   entryBackdrop.addEventListener('pointerdown',e=>{if(e.target===entryBackdrop)backEntry();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.fdm-save-dialog[open],.activity-save-popup[open],.activity-step-dialog[open]'))return;
@@ -5001,7 +5023,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     let observed;
     function render(state){if(!field.isConnected)return;field.disabled=state.mode!=='connected'||!state.targetsLoaded;
       const next=state.waterFavouriteThreshold??100;if(next!==observed){observed=next;if(document.activeElement!==field)field.value=next;}
-      status.textContent=state.error||'';
+      status.textContent=state.error||state.connectionError||'';
     }
     function commit(){if(field.disabled||field.value===String(observed))return;
       try{if(!field.value.trim())throw new Error('Enter a threshold.');db.saveWaterFavouriteThreshold(Number(field.value));status.textContent='Change queued for synchronisation.';}
@@ -5090,7 +5112,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           (state.pending?' · changes awaiting sync':'')+'.',
         error:'Database connection error.'};
       dbStatus.textContent=descriptions[state.mode]||state.mode;
-      dbMessage.textContent=state.error||'';
+      dbMessage.textContent=state.error||state.connectionError||'';
       if(state.uid)dbIdentity.textContent=(state.displayName||state.email||'Google account')+' · User ID: '+state.uid;
       if(state.mode==='signed-out')makeButton('Sign in with Google',async()=>{
         dbMessage.textContent='';
@@ -5146,7 +5168,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.117" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.117"></script>
+<script src="piechart-updates.js?v=0.1.118" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.118"></script>
 </body>
 </html>

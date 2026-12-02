@@ -161,6 +161,19 @@ with sync_playwright() as p:
     assert page.evaluate('window.__writes.weight.length')==0
     assert page.locator('#entry-backdrop').is_hidden()
     print('PASS Weight: form -> Cancel without recording')
+    # Simulate the public adapter events exercised by test_db_adapter.mjs.
+    # Temporary listener loss must retain the actual open editor and its draft.
+    open_metric('weight')
+    field=page.locator('#weight-form input[type=number]').first
+    field.dblclick();field.fill('73.25')
+    page.evaluate("""() => {const st=window.PieChartDB.state;st.connectionError='Temporarily unavailable';window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));}""")
+    assert page.locator('#weight-form').is_visible() and field.input_value()=='73.25'
+    page.evaluate("""() => {const st=window.PieChartDB.state;st.connectionError='';window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));}""")
+    assert page.locator('#weight-form').is_visible() and field.input_value()=='73.25'
+    page.evaluate("""() => {const st=window.PieChartDB.state;st.mode='not-authorized';st.weights=[];st.foodEntries=[];st.waters=[];st.noomDays=[];st.stepDays=[];st.activityDays=[];st.foods=[];st.initialRemoteFoods=false;st.weightsLoaded=false;st.graphRevision++;st.libraryRevision++;window.dispatchEvent(new CustomEvent('piechart-db-state',{detail:st}));}""")
+    assert page.locator('#entry-backdrop').is_hidden() and page.locator('#weight-form').count()==0
+    assert page.evaluate('window.__writes.weight.length')==0
+    print('PASS Session: connection error and recovery retain open form; confirmed access loss clears it')
     assert errors==[],errors
     print('PASS no JavaScript page errors')
     browser.close()

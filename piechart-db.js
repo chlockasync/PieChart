@@ -2,11 +2,11 @@
    Firestore uses owner-private personal collections and member-only approved food and activity libraries.
    No private key belongs in a GitHub Pages app. An administrator manually provisions
    the initial two membership documents through Firebase Console. */
-import {firebaseConfig} from './firebase-config.js?v=0.1.117';
-import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.117';
+import {firebaseConfig} from './firebase-config.js?v=0.1.118';
+import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.118';
 
 const listeners=new Set();
-const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',
+const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',connectionError:'',
   foods:[],activityLibrary:[],measureTypes:[...DEFAULT_MEASURE_TYPES],measureTypesLoaded:false,measureTypesError:'',measureTypesPending:false,favorites:{foods:{},activities:{}},favoritesLoaded:false,favoritesFromCache:true,favoritesPending:false,activityLibraryLoaded:false,activityLibraryFromCache:true,activityLibraryPending:false,foodsFromCache:false,pending:false,online:navigator.onLine,
   weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},waterFavouriteThreshold:100,details:{},targetsLoaded:false,targetsFromCache:true,
   weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,
@@ -15,15 +15,18 @@ let app,auth,db,sdkAuth,sdkStore;
 let stopMeasureTypes=null,stopMember=null,stopFoods=null,stopActivityLibrary=null,stopFavorites=null,stopWeights=null,stopWaters=null,stopFoodEntries=null,stopActivities=null,stopSteps=null,stopTargets=null;
 let authEpoch=0;
 let dataStreamEpoch=0;
+let notificationRevision=0;
+let membershipRetry=null,accessFailures=0;
+const streamErrors=new Map();
 const inFlightWrites=new Set();
 function trackWrite(task,onWriteError=null){
-  const token={epoch:authEpoch,uid:state.uid};
+  const token={epoch:authEpoch,streamEpoch:dataStreamEpoch,uid:state.uid};
   inFlightWrites.add(token);
   Promise.resolve(task).then(()=>{inFlightWrites.delete(token);},error=>{
     inFlightWrites.delete(token);
     // A late rejection for a previous user must not appear on the new user's
     // account. Firestore owns queue durability; we only report failures.
-    if(token.epoch!==authEpoch||token.uid!==state.uid)return;
+    if(token.epoch!==authEpoch||token.streamEpoch!==dataStreamEpoch||token.uid!==state.uid)return;
     state.error=friendly(error);broadcast();
     if(typeof onWriteError==='function'){
       try{onWriteError(state.error)}catch(callbackError){console.error(callbackError)}
@@ -49,7 +52,7 @@ function overlayPrivateFavorites(){
   state.activityLibrary=sharedActivities.map(item=>({...item,favorite:state.favoritesLoaded&&state.favorites.activities[item.id]===true}));
 }
 function watchFavorites(uid,epoch,streamEpoch=dataStreamEpoch){
-  stopFavorites=sdkStore.onSnapshot(sdkStore.doc(db,'users',uid,'settings','favorites'),{includeMetadataChanges:true},snapshot=>{
+  stopFavorites=resilientSnapshot(sdkStore.doc(db,'users',uid,'settings','favorites'),{includeMetadataChanges:true},snapshot=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
     const fromCache=snapshot.metadata.fromCache;
     const loaded=snapshot.exists()||!fromCache;
@@ -64,7 +67,7 @@ function watchFavorites(uid,epoch,streamEpoch=dataStreamEpoch){
     if(loaded){state.favorites=next;state.favoritesLoaded=true;}
     if(changed){overlayPrivateFavorites();broadcast({library:true});}
     else if(statusChanged)broadcast();
-  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
+  },error=>handleAccountStreamError(error,epoch,streamEpoch));
 }
 function saveFavorite(kind,id,on,{silent=false,onWriteError=null}={}){
   requireMembership();
@@ -80,6 +83,7 @@ function saveFavorite(kind,id,on,{silent=false,onWriteError=null}={}){
 }
 
 function broadcast({graphDates=null,graphKind='',graphAll=false,library=false}={}){
+  notificationRevision++;
   if(graphDates!==null||graphAll){
     state.graphRevision++;
     state.graphChange={dates:Array.isArray(graphDates)?graphDates:[],kind:graphKind,all:!!graphAll};
@@ -89,6 +93,81 @@ function broadcast({graphDates=null,graphKind='',graphAll=false,library=false}={
   for(const callback of listeners){try{callback(state)}catch(error){console.error(error)}}
 }
 function setMode(mode,error=''){state.mode=mode;state.error=error;broadcast();}
+// Each listener owns its retry timer and subscription generation. Firestore
+// handles ordinary offline reconnects; only terminal errors reach this wrapper.
+function updateConnectionError(){
+  const next=[...streamErrors.values()].at(-1)||'';
+  const changed=next!==state.connectionError;
+  state.connectionError=next;return changed;
+}
+function resilientSnapshot(ref,options,onSnapshot,onError=null,{reportError=true}={}){
+  const key={};
+  let stopped=false,unsubscribe=null,timer=null,generation=0,failures=0,recovering=false;
+  function start(){
+    if(stopped)return;
+    const attempt=++generation;
+    const fail=error=>{
+      if(stopped||attempt!==generation)return;
+      ++generation;
+      try{unsubscribe?.()}catch{}
+      unsubscribe=null;recovering=true;
+      const before=notificationRevision;
+      if(reportError){streamErrors.set(key,friendly(error));updateConnectionError();}
+      onError?.(error);
+      if(notificationRevision===before)broadcast();
+      if(!stopped)timer=setTimeout(()=>{timer=null;start();},Math.min(60000,1000*2**Math.min(failures++,6)));
+    };
+    try{
+      const stop=sdkStore.onSnapshot(ref,options,snapshot=>{
+        if(stopped||attempt!==generation)return;
+        const full=recovering;
+        let statusChanged=false;
+        if(!snapshot.metadata.fromCache){
+          recovering=false;failures=0;
+          if(streamErrors.delete(key))statusChanged=updateConnectionError();
+        }
+        const before=notificationRevision;
+        onSnapshot(snapshot,full);
+        if(statusChanged&&notificationRevision===before)broadcast();
+      },fail);
+      if(stopped||attempt!==generation)stop();else unsubscribe=stop;
+    }catch(error){fail(error);}
+  }
+  start();
+  return ()=>{
+    stopped=true;++generation;if(timer!==null)clearTimeout(timer);
+    try{unsubscribe?.()}catch{}
+    if(streamErrors.delete(key))updateConnectionError();
+  };
+}
+// A restarted listener's docChanges are relative to its own first snapshot,
+// not to our retained account data. Reconcile the server snapshot against our
+// retained map. A partial cache replay cannot establish unseen deletions.
+function reconcileChanges(records,snapshot){
+  const incoming=new Map(snapshot.docs.map(doc=>[doc.id,doc]));
+  const changes=[];
+  if(!snapshot.metadata.fromCache){
+    for(const [id] of records)if(!incoming.has(id))changes.push({type:'removed',doc:{id}});
+  }else{
+    for(const change of snapshot.docChanges({includeMetadataChanges:false}))
+      if(change.type==='removed'&&records.has(change.doc.id)&&!incoming.has(change.doc.id))changes.push(change);
+  }
+  for(const [id,doc] of incoming){
+    const previous=records.get(id),next={...doc.data(),id};
+    if(!previous||JSON.stringify(previous)!==JSON.stringify(next))changes.push({type:previous?'modified':'added',doc});
+  }
+  return changes;
+}
+function reconcileLibrary(previous,snapshot,full,loaded){
+  if(!full){
+    const changed=!loaded||snapshot.docChanges({includeMetadataChanges:false}).length>0;
+    return changed?snapshot.docs.map(doc=>({...doc.data(),id:doc.id})):null;
+  }
+  const records=new Map(previous.map(item=>[item.id,item]));
+  const changes=reconcileChanges(records,snapshot);
+  if(!changes.length&&loaded)return null;
+  applyDocumentChanges(records,changes);return [...records.values()];
+}
 function stopAccountSubscriptions(){
   dataStreamEpoch++; // Invalidates any callbacks already queued before unsubscribe.
   for(const stop of [stopMeasureTypes,stopFoods,stopActivityLibrary,stopFavorites,stopWeights,stopWaters,
@@ -97,6 +176,8 @@ function stopAccountSubscriptions(){
   stopFoods=stopActivityLibrary=stopFavorites=stopWeights=stopWaters=stopFoodEntries=stopActivities=stopSteps=stopTargets=null;
 }
 function stopSubscriptions(){
+  if(membershipRetry!==null)clearTimeout(membershipRetry);
+  membershipRetry=null;
   try{stopMember?.()}catch{}
   stopMember=null;
   stopAccountSubscriptions();
@@ -220,11 +301,11 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
   const collections=[['weightEntries','weights'],['waterEntries','waters'],['foodEntries','foodEntries'],['exerciseEntries','activityDays'],['dailyTotals','stepDays']];
   for(const [name,key] of collections){
     const records=new Map();privateDocumentMaps.set(name,records);
-    const stop=sdkStore.onSnapshot(sdkStore.collection(db,'users',uid,name),{includeMetadataChanges:true},snapshot=>{
+    const stop=resilientSnapshot(sdkStore.collection(db,'users',uid,name),{includeMetadataChanges:true},(snapshot,full)=>{
       if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
       // docChanges contains only changed records. Metadata-only notifications
       // never copy the whole collection or invalidate the chart.
-      const changes=snapshot.docChanges({includeMetadataChanges:false});
+      const changes=full?reconcileChanges(records,snapshot):snapshot.docChanges({includeMetadataChanges:false});
       const affected=applyDocumentChanges(records,changes);
       const ready=snapshot.docs.length>0||!snapshot.metadata.fromCache;
       const firstLoad=ready&&!state[key+'Loaded'];
@@ -245,10 +326,10 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       }
       if(changes.length||firstLoad)broadcast({graphDates:[...affected],graphKind:name});
       else if(fromCacheChanged||pendingChanged)broadcast();
-    },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
+    },error=>handleAccountStreamError(error,epoch,streamEpoch));
     if(name==='weightEntries')stopWeights=stop;else if(name==='waterEntries')stopWaters=stop;else if(name==='foodEntries')stopFoodEntries=stop;else if(name==='exerciseEntries')stopActivities=stop;else stopSteps=stop;
   }
-  stopTargets=sdkStore.onSnapshot(sdkStore.doc(db,'users',uid,'settings','targets'),
+  stopTargets=resilientSnapshot(sdkStore.doc(db,'users',uid,'settings','targets'),
     {includeMetadataChanges:true},snapshot=>{
       if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
       const values=snapshot.data()||{};
@@ -276,10 +357,10 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       state.privatePending=privateWritesPending(state);
       if(changed)broadcast({graphAll:true,graphKind:'targets'});
       else if(metadataChanged||configurationChanged)broadcast();
-    },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
+    },error=>handleAccountStreamError(error,epoch,streamEpoch));
 }
 function watchMeasureTypes(epoch,streamEpoch){
-  stopMeasureTypes=sdkStore.onSnapshot(sdkStore.doc(db,'sharedSettings','measureTypes'),{includeMetadataChanges:true},snapshot=>{
+  stopMeasureTypes=resilientSnapshot(sdkStore.doc(db,'sharedSettings','measureTypes'),{includeMetadataChanges:true},snapshot=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
     if(snapshot.exists()||!snapshot.metadata.fromCache){
       state.measureTypes=resolveMeasureTypes(snapshot.exists()?snapshot.data().overrides:{});
@@ -287,7 +368,7 @@ function watchMeasureTypes(epoch,streamEpoch){
     }
     state.measureTypesPending=snapshot.metadata.hasPendingWrites;
     state.measureTypesError='';broadcast();
-  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.measureTypesError=friendly(error);broadcast();}});
+  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.measureTypesError=friendly(error);broadcast();}},{reportError:false});
 }
 function changeMeasureType(oldName,newName){
   requireMembership();
@@ -316,31 +397,92 @@ function saveWaterFavouriteThreshold(value){
 }
 function watchFoods(uid,epoch){
   const streamEpoch=dataStreamEpoch;
-  stopFoods=sdkStore.onSnapshot(sdkStore.collection(db,'approvedFoods'),{includeMetadataChanges:true},snapshot=>{
+  stopFoods=resilientSnapshot(sdkStore.collection(db,'approvedFoods'),{includeMetadataChanges:true},(snapshot,full)=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
-    const changed=snapshot.docChanges({includeMetadataChanges:false}).length>0||!state.initialRemoteFoods;
+    const next=reconcileLibrary(sharedFoods,snapshot,full,state.initialRemoteFoods);
+    const changed=next!==null;
     const statusChanged=state.foodsFromCache!==snapshot.metadata.fromCache||state.pending!==snapshot.metadata.hasPendingWrites;
-    if(changed){sharedFoods=snapshot.docs.map(x=>({...x.data(),id:x.id}));overlayPrivateFavorites();}
+    if(changed){sharedFoods=next;overlayPrivateFavorites();}
     state.foodsFromCache=snapshot.metadata.fromCache;
     state.pending=snapshot.metadata.hasPendingWrites;
     state.initialRemoteFoods=true;
-    if(state.mode!=='connected')state.mode='connected';
-    if(changed)broadcast({library:true});else if(statusChanged)broadcast();
-  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch)setMode('error',friendly(error));});
-  stopActivityLibrary=sdkStore.onSnapshot(sdkStore.collection(db,'approvedActivities'),{includeMetadataChanges:true},snapshot=>{
+    const modeChanged=state.mode!=='connected';
+    if(modeChanged)state.mode='connected';
+    if(changed)broadcast({library:true});else if(statusChanged||modeChanged)broadcast();
+  },error=>handleAccountStreamError(error,epoch,streamEpoch));
+  stopActivityLibrary=resilientSnapshot(sdkStore.collection(db,'approvedActivities'),{includeMetadataChanges:true},(snapshot,full)=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
-    const changed=snapshot.docChanges({includeMetadataChanges:false}).length>0||!state.activityLibraryLoaded;
+    const next=reconcileLibrary(sharedActivities,snapshot,full,state.activityLibraryLoaded);
+    const changed=next!==null;
     const statusChanged=state.activityLibraryFromCache!==snapshot.metadata.fromCache||
       state.activityLibraryPending!==snapshot.metadata.hasPendingWrites;
-    if(changed){sharedActivities=snapshot.docs.map(x=>({...x.data(),id:x.id}));overlayPrivateFavorites();}
+    if(changed){sharedActivities=next;overlayPrivateFavorites();}
     state.activityLibraryLoaded=true;
     state.activityLibraryFromCache=snapshot.metadata.fromCache;
     state.activityLibraryPending=snapshot.metadata.hasPendingWrites;
     if(changed)broadcast({library:true});else if(statusChanged)broadcast();
-  },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
+  },error=>handleAccountStreamError(error,epoch,streamEpoch));
   watchPersonal(uid,epoch,streamEpoch);
   watchFavorites(uid,epoch,streamEpoch);
   watchMeasureTypes(epoch,streamEpoch);
+}
+function accessDenied(error){return ['permission-denied','unauthenticated'].includes(error?.code);}
+function revokeMembership(error=''){
+  if(state.mode==='not-authorized'&&!stopFoods)return;
+  stopAccountSubscriptions();
+  const identity={uid:state.uid,email:state.email,displayName:state.displayName};
+  clearAccount();Object.assign(state,identity);
+  state.mode='not-authorized';state.error=error;
+  // The UID can remain the same on revocation: invalidate the diaries and
+  // graph explicitly rather than relying on account-change detection.
+  broadcast({graphAll:true,library:true});
+}
+function handleAccountStreamError(error,epoch,streamEpoch){
+  if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch||!accessDenied(error))return;
+  // These required account paths use the existing membership/owner rules.
+  // Access denial is not a network error. Fail closed and recheck membership
+  // from the server before starting a new set of account subscriptions.
+  const uid=state.uid;
+  revokeMembership(friendly(error));
+  try{stopMember?.()}catch{}
+  stopMember=null;
+  if(membershipRetry!==null)clearTimeout(membershipRetry);
+  membershipRetry=setTimeout(()=>{
+    membershipRetry=null;
+    if(epoch===authEpoch&&state.uid===uid)watchMembership(uid,epoch);
+  },Math.min(60000,1000*2**Math.min(accessFailures++,6)));
+}
+function watchMembership(uid,epoch){
+  stopMember=resilientSnapshot(sdkStore.doc(db,'members',uid),{includeMetadataChanges:true},membership=>{
+    if(epoch!==authEpoch)return;
+    if(!membership.exists()||membership.data().active!==true){
+      // An inconclusive cache response is not a server decision.
+      if(!membership.metadata.fromCache)revokeMembership();
+      return;
+    }
+    // Never reinstate revoked access from a stale cached membership.
+    if(state.mode==='not-authorized'&&membership.metadata.fromCache)return;
+    if(!stopFoods){
+      if(state.mode==='not-authorized'){state.mode='checking-membership';state.error='';broadcast();}
+      watchFoods(uid,epoch);
+    }
+  },error=>{
+    if(epoch===authEpoch&&accessDenied(error))revokeMembership(friendly(error));
+  });
+}
+function handleAuthUser(user){
+  if(user&&state.uid===user.uid){
+    // A repeated notification for the same identity is not a new session.
+    const email=user.email||'',displayName=user.displayName||'';
+    if(state.email!==email||state.displayName!==displayName){state.email=email;state.displayName=displayName;broadcast();}
+    return;
+  }
+  if(!user&&!state.uid&&state.mode==='signed-out')return;
+  ++authEpoch;const epoch=authEpoch;
+  stopSubscriptions();clearAccount();accessFailures=0;
+  if(!user){setMode('signed-out');return;}
+  state.uid=user.uid;state.email=user.email||'';state.displayName=user.displayName||'';
+  setMode('checking-membership');watchMembership(user.uid,epoch);
 }
 async function initialize(){
   setMode('connecting');
@@ -353,24 +495,7 @@ async function initialize(){
     app=core.initializeApp(firebaseConfig);
     auth=authLib.getAuth(app);
     db=storeLib.initializeFirestore(app,{localCache:storeLib.persistentLocalCache({tabManager:storeLib.persistentMultipleTabManager()})});
-    authLib.onAuthStateChanged(auth,user=>{
-      ++authEpoch;const epoch=authEpoch;
-      stopSubscriptions();clearAccount();
-      if(!user){setMode('signed-out');return;}
-      state.uid=user.uid;state.email=user.email||'';state.displayName=user.displayName||'';
-      setMode('checking-membership');
-      stopMember=storeLib.onSnapshot(storeLib.doc(db,'members',user.uid),{includeMetadataChanges:true},membership=>{
-        if(epoch!==authEpoch)return;
-        if(!membership.exists()||membership.data().active!==true){
-          stopAccountSubscriptions();
-          const identity={uid:state.uid,email:state.email,displayName:state.displayName};
-          clearAccount();
-          Object.assign(state,identity);
-          setMode(membership.metadata.fromCache?'checking-membership':'not-authorized');return;
-        }
-        if(!stopFoods)watchFoods(user.uid,epoch);
-      },error=>{if(epoch===authEpoch)setMode('error',friendly(error));});
-    },error=>setMode('error',friendly(error)));
+    authLib.onAuthStateChanged(auth,handleAuthUser,error=>{state.error=friendly(error);broadcast();});
   }catch(error){setMode('error',friendly(error));}
 }
 async function signIn(){
