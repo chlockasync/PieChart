@@ -112,7 +112,8 @@ with sync_playwright() as p:
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     page.locator('#entry-close').click()
     open_metric('calories')
-    assert records.get_by_role('button',name='Delete Water recorded serving').count()==1 and 'Brown Rice' in records.inner_text()
+    assert records.get_by_role('button',name='Delete Water recorded serving').count()==0 and 'Brown Rice' in records.inner_text()
+    assert page.evaluate("window.PieChartDB.state.foodEntries.some(e=>e.name==='Water' && e.waterMl===425)")
     # Food and Water consult the same private serving history, including edits.
     fav.get_by_role('button',name='Water',exact=False).click()
     page.locator('#food-record-serving').click()

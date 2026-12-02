@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.116</title>
+  <title>Jules Berne's Pie Chart — v0.1.117</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.116.
+/* Jules Berne's Pie Chart — single visual system, v0.1.117.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -465,6 +465,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .food-measure-row.measure-type-add-row {grid-template-columns:minmax(0,1fr) 120px}
 .food-measure-row {display:grid;grid-template-columns:minmax(0,1fr) 120px 28px;gap:7px}
 .food-measure-row input {min-width:0;width:100%;border:1px solid #c5d4e5;border-radius:8px;padding:8px 10px;background:#fff}
+.measure-picker{position:relative;min-width:0}
+.measure-picker .measure-name{padding-right:36px}
+.measure-picker .measure-toggle{position:absolute;right:1px;top:1px;bottom:1px;width:32px;border:0;background:transparent;border-radius:7px;cursor:pointer;color:#52657e}
+.measure-options{position:absolute;z-index:15;left:0;right:0;top:calc(100% + 3px);max-height:190px;overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #bfcede;border-radius:8px;box-shadow:0 4px 12px #233b5526}
+.measure-options[hidden]{display:none}
+.measure-picker .measure-option{display:block;width:100%;border:0;border-radius:0;background:#fff;text-align:left;padding:10px;font-weight:400;overflow-wrap:anywhere;cursor:pointer}
+.measure-picker .measure-option:focus,.measure-picker .measure-option:hover{background:#eef3fa}
 .food-measure-row button {border:1px solid #d2dce8;background:#f4f7fc;border-radius:8px;color:var(--ink);font-weight:900}
 .food-secondary-action {background:transparent;border:1px dashed #bccbdd;border-radius:10px;color:#405d80;padding:9px 12px;font-size:12px;font-weight:900}
 .food-review-actions {display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -670,17 +677,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.116"></script>
-<script src="au-afcd-r3.js?v=0.1.116"></script>
-<script src="usda-foundation-2026.js?v=0.1.116"></script>
+<script src="nz-concise-2021.js?v=0.1.117"></script>
+<script src="au-afcd-r3.js?v=0.1.117"></script>
+<script src="usda-foundation-2026.js?v=0.1.117"></script>
 
 
-<script src="activity-math.js?v=0.1.116"></script><script src="calorie-budget.js?v=0.1.116"></script>
-<script src="piechart-shared.js?v=0.1.116"></script>
-<script src="piechart-entry-flows.js?v=0.1.116"></script>
-<script src="piechart-fdm-flows.js?v=0.1.116"></script>
-<script src="piechart-chart-data.js?v=0.1.116"></script>
-<script>/* PieChart v0.1.116 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.117"></script><script src="calorie-budget.js?v=0.1.117"></script>
+<script src="piechart-shared.js?v=0.1.117"></script>
+<script src="piechart-entry-flows.js?v=0.1.117"></script>
+<script src="piechart-fdm-flows.js?v=0.1.117"></script>
+<script src="piechart-chart-data.js?v=0.1.117"></script>
+<script>/* PieChart v0.1.117 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2614,7 +2621,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     // Rebuild dynamic familiar measures before restoring individual fields.
     const measures=form.querySelector('#food-measures');
     if(measures&&Array.isArray(saved.measures)){
-      while(measures.firstChild)measures.firstChild.querySelector('button')?.click();
+      while(measures.firstChild)measures.firstChild.querySelector('.measure-remove')?.click();
       for(const m of saved.measures){
         form.querySelector('#food-add-measure')?.click();
         const row=measures.lastElementChild;
@@ -2957,10 +2964,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(!compose.hidden)compose.querySelector('#recipe-item-search')?.dispatchEvent(new Event('input'));
     };
     function refreshMeasureTypes(){
-      const list=review.querySelector('#food-measure-types');if(!list)return;
-      const names=window.PieChartDB?.state.measureTypes||[];
-      const signature=JSON.stringify(names);if(list.dataset.signature===signature)return;
-      list.dataset.signature=signature;list.replaceChildren(...names.map(name=>new Option(name,name)));
+      review.querySelectorAll('.measure-picker').forEach(picker=>picker.refreshOptions?.());
     }
     let lastThreshold=diaryDb?.state.waterFavouriteThreshold??100;
     function refreshConfiguration(){const threshold=diaryDb?.state.waterFavouriteThreshold??100;if(threshold!==lastThreshold){lastThreshold=threshold;refreshFoodSearch();}}
@@ -3145,7 +3149,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         // Auth may reconnect after the editor is restored. Read only the
         // current authorised user's diary rather than a startup UID snapshot.
         requestAnimationFrame(()=>{if(diaryRemaining?.isConnected)paintDailyRemaining(diaryRemaining,metric,diaryDate);});
-        const items=[...(diaryDb.state.foodEntries||[]).filter(e=>e.date===diaryDate&&e.nutrition&&(!waterView||Number(e.waterMl)>0)),
+        const items=[...(diaryDb.state.foodEntries||[]).filter(e=>e.date===diaryDate&&e.nutrition&&(waterView?Number(e.waterMl)>0:e.nutrition.calories!==0)),
           ...(waterView?(diaryDb.state.waters||[]).filter(e=>e.date===diaryDate&&Number(e.ml)>0).map(e=>({...e,legacyWater:true})):[])]
           .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id||'').localeCompare(String(b.id||'')));
         diaryRows.replaceChildren();
@@ -3446,8 +3450,33 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     function appendMeasureRow(label='',amount=''){
       const row=document.createElement('div');row.className='food-measure-row';
       const suffix=document.getElementById('food-base-unit')?.value==='mL'?'mL':'g';
-      row.innerHTML=`<input class="measure-name" list="food-measure-types" aria-label="Familiar unit name, such as slice" placeholder="e.g. slice" value="${safe(label)}"><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one familiar unit" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Per unit" value="${amount}"><span class="food-measure-unit">${suffix}</span></span><button type="button" aria-label="Remove measure">×</button>`;
-      row.querySelector('button').addEventListener('click',()=>row.remove());
+      row.innerHTML=`<div class="measure-picker"><input class="measure-name" aria-label="Familiar unit name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${safe(label)}"><button class="measure-toggle" type="button" aria-label="Show measure types" aria-expanded="false">▾</button><div class="measure-options" role="listbox" hidden></div></div><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one familiar unit" type="number" min="0.01" step="any" inputmode="decimal" value="${safe(amount)}"><span class="food-measure-unit">${suffix}</span></span><button class="measure-remove" type="button" aria-label="Remove measure">×</button>`;
+      const picker=row.querySelector('.measure-picker'),field=picker.querySelector('.measure-name'),toggle=picker.querySelector('.measure-toggle'),options=picker.querySelector('.measure-options');
+      let filter='';
+      function setOpen(open){
+        options.hidden=!open;field.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-expanded',String(open));
+        if(open)picker.refreshOptions();
+      }
+      picker.refreshOptions=()=>{
+        if(options.hidden)return;
+        const names=(window.PieChartDB?.state.measureTypes||[]).filter(name=>name.toLocaleLowerCase().includes(filter));
+        options.replaceChildren(...names.map(name=>{
+          const button=document.createElement('button');button.type='button';button.className='measure-option';button.setAttribute('role','option');button.setAttribute('aria-selected',String(field.value===name));button.textContent=name;
+          button.addEventListener('click',()=>{field.value=name;field.dispatchEvent(new Event('change',{bubbles:true}));setOpen(false);});return button;
+        }));
+        if(!names.length){const message=document.createElement('div');message.className='food-list-message';message.textContent='No matching measure types';options.append(message);}
+      };
+      toggle.addEventListener('click',()=>{if(!options.hidden){setOpen(false);return;}filter='';setOpen(true);});
+      field.addEventListener('input',()=>{filter=field.value.trim().toLocaleLowerCase();setOpen(true);});
+      field.addEventListener('click',()=>{if(options.hidden){filter='';setOpen(true);}});
+      picker.addEventListener('focusout',event=>{if(!picker.contains(event.relatedTarget))setOpen(false);});
+      picker.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&!options.hidden){event.preventDefault();event.stopPropagation();setOpen(false);field.focus();}
+        if(event.key==='ArrowDown'){event.preventDefault();if(options.hidden){filter='';setOpen(true);}const buttons=[...options.querySelectorAll('button')];const index=buttons.indexOf(document.activeElement);buttons[Math.min(index+1,buttons.length-1)]?.focus();}
+        if(event.key==='ArrowUp'&&options.contains(document.activeElement)){event.preventDefault();const buttons=[...options.querySelectorAll('button')];const index=buttons.indexOf(document.activeElement);(buttons[index-1]||field).focus();}
+        if(event.key==='Enter'&&event.target===field&&!options.hidden){event.preventDefault();setOpen(false);}
+      });
+      row.querySelector('.measure-remove').addEventListener('click',()=>row.remove());
       document.getElementById('food-measures').append(row);
     }
     function openFoodReview(item,isLocal,onSaved=null){
@@ -3488,7 +3517,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
               </div>
             </div>
           </div>
-          <div class="food-field wide"><label>Familiar measures</label><datalist id="food-measure-types"></datalist><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
+          <div class="food-field wide"><label>Familiar measures</label><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
           <div class="food-field"><label for="food-barcode">Barcode</label><input id="food-barcode" maxlength="40" value="${safe(item.barcode||'')}"></div>
           <div class="food-field"><label for="food-base-unit">Values per 100</label><select id="food-base-unit"><option value="g">Grams</option><option value="mL">Millilitres</option></select></div>
         </div>
@@ -3692,7 +3721,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.116';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.117';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -5117,7 +5146,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.116" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.116"></script>
+<script src="piechart-updates.js?v=0.1.117" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.117"></script>
 </body>
 </html>

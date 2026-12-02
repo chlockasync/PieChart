@@ -187,7 +187,15 @@ with sync_playwright() as p:
     page.locator('#food-result-groups .food-create-row').first.click()
     assert page.locator('.measure-name').count()==1
     assert page.locator('.measure-name').input_value()==''
-    assert page.locator('#food-measure-types option').evaluate_all('els=>els.map(el=>el.value)')==['Bottle','Cup','Packet']
+    assert page.locator('.measure-name').get_attribute('placeholder') is None
+    assert page.locator('.measure-grams').get_attribute('placeholder') is None
+    page.locator('.measure-toggle').click()
+    assert page.locator('.measure-option').all_inner_texts()==['Bottle','Cup','Packet']
+    page.locator('.measure-name').fill('cu')
+    assert page.locator('.measure-option').all_inner_texts()==['Cup']
+    page.locator('.measure-option').click()
+    assert page.locator('.measure-name').input_value()=='Cup'
+    assert page.locator('.measure-options').is_hidden()
     assert page.locator('#food-measures').evaluate("el=>!!(el.compareDocumentPosition(document.querySelector('#food-base-unit'))&Node.DOCUMENT_POSITION_FOLLOWING)")
     page.locator('.measure-name').fill('Custom cup')
     assert page.evaluate('window.PieChartDB.state.measureTypes')==['Bottle','Cup','Packet']
