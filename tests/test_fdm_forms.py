@@ -119,6 +119,11 @@ with sync_playwright() as p:
     # restores the in-progress recipe's name, ingredient list, and submit handler.
     page,errors=setup()
     page.locator('#food-library-search').fill('Garden Dish')
+    rows=page.locator('#food-result-groups .food-create-row')
+    assert rows.locator('.food-result-title').all_text_contents()==[
+        '+ Add new Food Item · Garden Dish','+ Make a Dish · Garden Dish','+ Put together a Meal · Garden Dish']
+    assert rows.locator('.food-source-tag').all_text_contents()==['Manual','Manual','Manual']
+    assert rows.locator('.food-source-tag').evaluate_all("els=>els.every(el=>el.className==='food-source-tag')")
     page.locator('#food-make-dish').click()
     assert page.locator('#recipe-name').count()==1
     assert page.locator('#recipe-name').input_value()=='Garden Dish'

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.113</title>
+  <title>Jules Berne's Pie Chart — v0.1.114</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.113.
+/* Jules Berne's Pie Chart — single visual system, v0.1.114.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -665,17 +665,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.113"></script>
-<script src="au-afcd-r3.js?v=0.1.113"></script>
-<script src="usda-foundation-2026.js?v=0.1.113"></script>
+<script src="nz-concise-2021.js?v=0.1.114"></script>
+<script src="au-afcd-r3.js?v=0.1.114"></script>
+<script src="usda-foundation-2026.js?v=0.1.114"></script>
 
 
-<script src="activity-math.js?v=0.1.113"></script><script src="calorie-budget.js?v=0.1.113"></script>
-<script src="piechart-shared.js?v=0.1.113"></script>
-<script src="piechart-entry-flows.js?v=0.1.113"></script>
-<script src="piechart-fdm-flows.js?v=0.1.113"></script>
-<script src="piechart-chart-data.js?v=0.1.113"></script>
-<script>/* PieChart v0.1.113 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.114"></script><script src="calorie-budget.js?v=0.1.114"></script>
+<script src="piechart-shared.js?v=0.1.114"></script>
+<script src="piechart-entry-flows.js?v=0.1.114"></script>
+<script src="piechart-fdm-flows.js?v=0.1.114"></script>
+<script src="piechart-chart-data.js?v=0.1.114"></script>
+<script>/* PieChart v0.1.114 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2989,7 +2989,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(q){
           out.push(createFoodResult(query,onCreate));
           if(extraActions){
-            const actions=extraActions();
+            const actions=extraActions(query);
             if(Array.isArray(actions))out.push(...actions);
             else if(actions)out.push(actions);
           }
@@ -3083,14 +3083,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       return {render,clear(){clearTimeout(timer);generation++;searchInput.value='';resultContainer.replaceChildren();resultContainer.hidden=true;},
         dispose(){clearTimeout(timer);generation++;}};
     }
-    function recipeCreationActions(){
+    function recipeCreationActions(query){
+      const name=foodCapitalCase(query);
       return [['Dish','Make a Dish','food-make-dish'],['Meal','Put together a Meal','food-make-meal']].map(([kind,title,id])=>{
-        const btn=document.createElement('button');btn.id=id;btn.type='button';
-        btn.className='food-result food-create-row food-create-recipe type-'+kind.toLowerCase();
-        const name=document.createElement('span');name.className='food-result-title';name.textContent='+ '+title;
-        const tag=document.createElement('span');tag.className='food-source-tag local type-'+kind.toLowerCase();tag.textContent=kind;
-        btn.append(name,tag);
-        btn.addEventListener('click',()=>openRecipeEditor(kind,null,input.value));
+        const tag=document.createElement('span');tag.className='food-source-tag';tag.textContent='Manual';
+        const btn=libraryResultButton({title:'+ '+title+(name?' · '+name:''),tag,
+          classes:'food-create-row food-create-recipe type-'+kind.toLowerCase(),
+          onPick:()=>openRecipeEditor(kind,null,query)});
+        btn.id=id;
         return btn;
       });
     }
@@ -3698,7 +3698,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.113';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.114';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -4998,7 +4998,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.113" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.113"></script>
+<script src="piechart-updates.js?v=0.1.114" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.114"></script>
 </body>
 </html>
