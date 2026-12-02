@@ -47,8 +47,21 @@
     const amount=Number(measure.amount);
     return Number.isFinite(amount)&&amount>0?n*amount:null;
   };
+  // Read only the current account's existing consumption records. The most
+  // recently recorded serving wins, regardless of its selected diary date.
+  const previousFoodServing=(item,entries)=>{
+    if(!item?.id||item.type!=='Food Item')return null;
+    const latest=entries.filter(e=>e.itemId===item.id).sort((a,b)=>
+      String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(b.id||'').localeCompare(String(a.id||'')))[0];
+    if(!latest||!Number.isFinite(latest.quantity)||latest.quantity<=0)return null;
+    const base=item.baseUnit==='mL'?'mL':'g';
+    if(latest.unit!==base)return null;
+    const unit=latest.measure?'measure:'+latest.measure:'base';
+    const amount=servingAmount(item,latest.quantity,unit);
+    return Number.isFinite(amount)&&amount>0&&amount<=100000?{unit,quantity:latest.quantity}:null;
+  };
   window.PieChartShared=Object.freeze({
     round,kcalToKj,kjToKcal,localDay,validDay,
-    isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount
+    isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount,previousFoodServing
   });
 })();

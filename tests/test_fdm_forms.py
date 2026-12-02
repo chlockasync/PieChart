@@ -72,6 +72,24 @@ with sync_playwright() as p:
     assert len(page.evaluate('window.__writes.record'))==1
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
+    # Controlled estimate tests the draft UI independently of the estimator algorithm.
+    page,errors=setup()
+    page.evaluate("""window.PIE_FIBRE_GROUP_ESTIMATOR={suggest:()=>({value:3.25,groupName:'Rice',groupId:'rice',baseUnit:'g',count:2,min:2,max:4,variation:'moderate',references:[]})}""")
+    open_item(page)
+    page.locator('#food-estimate-fibre').click()
+    assert page.locator('#food-n-fibre').input_value()=='3.25'
+    assert 'Rice' in page.locator('#food-fibre-reference').inner_text()
+    assert page.get_by_role('button',name='Use this estimate').count()==0
+    assert not page.evaluate('window.__writes.library')
+    page.locator('#food-n-fibre').dblclick()
+    assert page.locator('#food-n-fibre').evaluate("el=>getComputedStyle(el).outlineStyle")=='none'
+    assert page.locator('#food-n-fibre').evaluate("el=>getComputedStyle(el.parentElement).boxShadow")=='none'
+    page.locator('#food-n-fibre').fill('2.75')
+    page.locator('#food-approve').click()
+    page.locator('.fdm-save-dialog [data-action="update"]').click()
+    saved=next(f for f in page.evaluate('window.__writes.library[0].next') if f['id']=='food-rice-12345')
+    assert saved['values']['fibre']==2.75 and saved['fibreEstimate'] is None
+    assert_clean(errors);print('PASS Food Item: estimate fills editable draft, no focus box, manual override saved');page.close()
     # Update original only after the explicit confirmation; same identifier retained.
     page,errors=setup();open_item(page)
     page.locator('#food-n-protein').dblclick();page.locator('#food-n-protein').fill('3.8')
@@ -103,7 +121,8 @@ with sync_playwright() as p:
     page.locator('#food-library-search').fill('Garden Dish')
     page.locator('#food-make-dish').click()
     assert page.locator('#recipe-name').count()==1
-    page.locator('#recipe-name').fill('Garden Dish')
+    assert page.locator('#recipe-name').input_value()=='Garden Dish'
+    assert page.locator('#recipe-name').evaluate("el=>el.parentElement.nextElementSibling.querySelector('#recipe-favourite')!==null")
     page.locator('#recipe-item-search').fill('Apple')
     page.locator('#recipe-pick-list .food-result').filter(has_text='Apple').first.click()
     assert page.locator('#recipe-lines .recipe-line').count()==1
@@ -143,7 +162,8 @@ with sync_playwright() as p:
     page,errors=setup()
     page.locator('#food-library-search').fill('Lunch Platter')
     page.locator('#food-make-meal').click()
-    page.locator('#recipe-name').fill('Lunch Platter')
+    assert page.locator('#recipe-name').input_value()=='Lunch Platter'
+    assert page.locator('#recipe-name').evaluate("el=>el.parentElement.nextElementSibling.querySelector('#recipe-favourite')!==null")
     page.locator('#recipe-item-search').fill('Rice Bowl')
     page.locator('#recipe-pick-list .food-result').filter(has_text='Rice Bowl').first.click()
     assert page.locator('#recipe-lines .recipe-line').count()==1

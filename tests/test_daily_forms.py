@@ -92,15 +92,24 @@ with sync_playwright() as p:
     assert page.evaluate('window.__writes.water.length')==0
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     assert '850 mL' in records.inner_text()
+    assert records.locator('.food-diary-row').filter(has_text='Drink Bottle').locator('.food-diary-qty').inner_text()=='x1'
     records.get_by_role('button',name='Drink Bottle',exact=False).first.click()
     page.locator('#diary-edit-qty').dblclick()
     page.locator('#diary-edit-qty').fill('0.5')
     page.locator('#diary-edit-form button[type=submit]').click()
     assert '425 mL' in records.inner_text()
+    assert records.locator('.food-diary-row').filter(has_text='Drink Bottle').locator('.food-diary-qty').inner_text()=='x0.5'
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     page.locator('#entry-close').click()
     open_metric('calories')
     assert 'Drink Bottle' in records.inner_text() and 'Brown Rice' in records.inner_text()
+    # Food and Water consult the same private serving history, including edits.
+    fav.get_by_role('button',name='Drink Bottle',exact=False).click()
+    page.locator('#food-record-serving').click()
+    assert page.locator('#food-record-unit').input_value()=='measure:bottle'
+    assert page.locator('#food-record-quantity').input_value()=='0.5'
+    page.locator('#food-record-cancel').click()
+    if page.locator('#food-review').is_visible():page.locator('#entry-close').click()
     page.locator('#entry-close').click()
     open_metric('water')
     page.on('dialog',lambda d:d.accept())

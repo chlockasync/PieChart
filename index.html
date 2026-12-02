@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.112</title>
+  <title>Jules Berne's Pie Chart — v0.1.113</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.112.
+/* Jules Berne's Pie Chart — single visual system, v0.1.113.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -397,7 +397,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   padding-top:4px;gap:2px;min-width:0}
 .food-unit-input {display:flex;align-items:baseline;justify-content:center;position:relative;min-width:0;width:100%;
   padding:0;border:1px solid transparent;border-radius:5px;background:transparent}
-.food-unit-input:focus-within {border-color:#739dc7;background:#f4f8ff;box-shadow:0 0 0 1px #739dc7}
+.food-unit-input input:focus-visible {outline:none}
 .food-unit-input input {display:block;flex:0 1 auto;width:auto;min-width:0;max-width:calc(100% - 12px);field-sizing:content;height:21px;min-height:21px;
   padding:0!important;border:0!important;border-radius:0;background:transparent!important;
   color:var(--food-value-ink);text-align:center;font-size:clamp(12px,3.6vw,18px);font-weight:850;
@@ -409,7 +409,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .food-energy-fields {display:flex;flex-direction:column;gap:1px;justify-content:center;min-width:0}
 .food-nutrient-energy .food-unit-input input {font-size:clamp(11px,3.25vw,17px)}
 .food-nutrient-energy .food-unit-input:last-child input {font-size:clamp(11px,3.15vw,16px);font-weight:750}
-.food-nutrient-row.is-estimated .food-unit-input {background:#fff5e5}
+.food-nutrient-row.is-estimated:not([data-nutrient="fibre"]) .food-unit-input {background:#fff5e5}
 /* Centre the Fibre value and its Estimate action as a single group in the
    available card space. Do not reserve a third row in the other four cards. */
 .food-card-values.has-estimate {justify-content:center;padding-top:0;gap:4px}
@@ -456,7 +456,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fibre-estimate-details summary {cursor:pointer;font-weight:750}
 .fibre-estimate-details div {margin:6px 0 0}
 .fibre-estimate-details a {display:inline-block;margin-bottom:5px}
-.fibre-estimate-accept {margin:8px 0 3px;border:1px solid #a4bcd8;background:#e9f2fc;color:#234b72;border-radius:7px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer}
 .food-unit-input input::placeholder {color:#9b9eaa;font-size:12px}
 .food-measures {display:grid;gap:7px}
 .food-measure-row {display:grid;grid-template-columns:minmax(0,1fr) 120px 28px;gap:7px}
@@ -666,17 +665,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.112"></script>
-<script src="au-afcd-r3.js?v=0.1.112"></script>
-<script src="usda-foundation-2026.js?v=0.1.112"></script>
+<script src="nz-concise-2021.js?v=0.1.113"></script>
+<script src="au-afcd-r3.js?v=0.1.113"></script>
+<script src="usda-foundation-2026.js?v=0.1.113"></script>
 
 
-<script src="activity-math.js?v=0.1.112"></script><script src="calorie-budget.js?v=0.1.112"></script>
-<script src="piechart-shared.js?v=0.1.112"></script>
-<script src="piechart-entry-flows.js?v=0.1.112"></script>
-<script src="piechart-fdm-flows.js?v=0.1.112"></script>
-<script src="piechart-chart-data.js?v=0.1.112"></script>
-<script>/* PieChart v0.1.112 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.113"></script><script src="calorie-budget.js?v=0.1.113"></script>
+<script src="piechart-shared.js?v=0.1.113"></script>
+<script src="piechart-entry-flows.js?v=0.1.113"></script>
+<script src="piechart-fdm-flows.js?v=0.1.113"></script>
+<script src="piechart-chart-data.js?v=0.1.113"></script>
+<script>/* PieChart v0.1.113 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2309,11 +2308,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const units=[...(recipe?[{key:'whole',label:'Whole '+item.type.toLowerCase()}]:[]),
       {key:'base',label:recipe?'g':item.baseUnit==='mL'?'mL':'g'},
       ...(item.measures||[]).filter(m=>Number(m.amount)>0).map(m=>({key:'measure:'+m.label,label:measureOption(m,item)}))];
-    const initialUnit=recipe?'whole':'base';
+    const previous=recipe?null:window.PieChartShared.previousFoodServing(item,db.state.foodEntries||[]);
+    const initialUnit=previous?.unit||(recipe?'whole':'base');
+    const initialQuantity=previous?.quantity??(recipe?1:100);
     showEntry('Record '+(item.type||'Food Item'),`<form class="entry-form" id="food-record-form">
       <strong>${safe(item.name)}</strong>
       <label for="food-record-quantity">Quantity</label>
-      <input id="food-record-quantity" type="number" inputmode="decimal" min="0.01" step="any" value="${recipe?1:100}" required>
+      <input id="food-record-quantity" type="number" inputmode="decimal" min="0.01" step="any" value="${initialQuantity}" required>
       <label for="food-record-unit">Unit</label>
       <select id="food-record-unit">${units.map(u=>`<option value="${safe(u.key)}" ${u.key===initialUnit?'selected':''}>${safe(u.label)}</option>`).join('')}</select>
       <p class="entry-note" id="food-record-preview"></p>
@@ -2375,12 +2376,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(entry.measure)return measureName(entry.measure);
     return entry.unit||'g';
   }
-  function diaryUnitLabel(entry){
-    const unit=diaryUnit(entry),count=Number(entry.quantity);
-    if(!entry.measure&&entry.unit!=='whole'||count===1)return unit;
-    if(/[^s]s$/.test(unit))return unit;
-    if(/(s|sh|ch|x|z)$/i.test(unit))return unit+'es';
-    return unit+'s';
+  function diaryQuantityLabel(entry){
+    const quantity=nutrientText(Number(entry.quantity)||0);
+    return entry.measure||entry.unit==='whole'?'x'+quantity:quantity+' '+diaryUnit(entry);
   }
   // A daily summary always reflects the selected date's own calculated budget/goal.
   // No CSV precomputed budgets or fabricated targets enter this readout.
@@ -3092,7 +3090,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const name=document.createElement('span');name.className='food-result-title';name.textContent='+ '+title;
         const tag=document.createElement('span');tag.className='food-source-tag local type-'+kind.toLowerCase();tag.textContent=kind;
         btn.append(name,tag);
-        btn.addEventListener('click',()=>openRecipeEditor(kind));
+        btn.addEventListener('click',()=>openRecipeEditor(kind,null,input.value));
         return btn;
       });
     }
@@ -3148,8 +3146,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             continue;
           }
           diaryRows.append(recordedDiaryRow({
-            name:entry.name,detail:waterView?nutrientText(Number(entry.waterMl))+' mL towards water goal':nutrientText(Number(entry.nutrition?.calories)||0)+' kcal',
-            quantity:nutrientText(Number(entry.quantity)||0)+' '+diaryUnitLabel(entry),
+            name:entry.name,detail:waterView?fmt(Number(entry.waterMl))+' mL towards water goal':nutrientText(Number(entry.nutrition?.calories)||0)+' kcal',
+            quantity:diaryQuantityLabel(entry),
             onEdit:()=>openFoodDiaryEdit(entry,diaryKind),
             deleteLabel:'Delete '+entry.name+' recorded serving',
             deleteMessage:waterView?'Delete this entire recorded '+entry.name+'? Its water, calories and all other nutrients will also be removed.':'Delete this recorded serving of '+entry.name+'?',
@@ -3217,7 +3215,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       return `<div class="food-nutrition ${editable?'is-editable':'is-readonly'}" aria-label="${editable?'Nutrition values per 100 grams or millilitres':'Calculated nutrition for the entire recipe'}">${cards}</div>`;
     }
 
-    function openRecipeEditor(type,existing=null){
+    function openRecipeEditor(type,existing=null,searchName=''){
       clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
       enterLibraryView('compose', 'Make '+type);
       const editing=!!existing;
@@ -3227,15 +3225,15 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       let draft=editing?recipeIngredients(existing):[];
       const label=type.toLowerCase();
       entryHeading.textContent=(editing?'Edit ':'Make a ')+type;
-      const defaultName=existing?.name||'';
+      const defaultName=existing?.name||foodCapitalCase(searchName);
       compose.innerHTML=`${editing?`<button type="button" class="food-record-action" id="recipe-record">Record serving of ${safe(foodCapitalCase(existing.name))}</button>`:''}<div class="food-field"><label for="recipe-name">${type} name</label><input id="recipe-name" maxlength="160" required value="${safe(defaultName)}"></div>
+        <div class="food-preferences-row wide"><label class="form-toggle"><input type="checkbox" id="recipe-favourite" ${existing?.favorite?'checked':''}> Favourite</label></div>
         <div class="recipe-lines" id="recipe-lines"></div>
         <div class="food-field"><label for="recipe-item-search">Add to ${label}</label>
           <div class="food-lookup-controls"><input class="food-search" id="recipe-item-search" type="search" autocomplete="off" placeholder="Food name or barcode" spellcheck="false"><button id="recipe-camera" type="button" title="Scan barcode">Scan</button></div></div>
         <div class="recipe-pick-list" id="recipe-pick-list" hidden></div>
         <div class="recipe-totals" id="recipe-totals" aria-live="polite"></div>
         ${originalParent?`<label class="form-toggle"><input id="recipe-stay-linked" type="checkbox" ${existing?.linked?'checked':''}> Update details when ${safe(originalParent.name)} is updated</label>`:''}
-        <label class="form-toggle"><input type="checkbox" id="recipe-favourite" ${existing?.favorite?'checked':''}> Favourite</label>
         <p class="food-alert" id="recipe-alert" role="alert"></p>
         <div class="food-review-actions"><button type="button" class="entry-cancel" id="recipe-back">Back</button><button type="submit" class="entry-affirm" id="recipe-save">Save ${label}</button></div>
         ${editing?'<button type="button" class="food-secondary-action" id="recipe-delete">Remove from library</button>':''}`;
@@ -3617,7 +3615,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           const control=document.getElementById('food-n-'+field);
           control.value=roundFood(values[field]);document.getElementById('food-row-'+field).classList.add('food-np-changed');
           item.origins={...item.origins,[field]:'label-reviewed'};
-          if(field==='fibre'){fibreEstimate=null;pendingFibreProposal=null;showFibreSource();}
+          if(field==='fibre'){fibreEstimate=null;showFibreSource();}
           edited.push(label);
         }
         if(!edited.length&&!(parsed.uncertainFields||[]).length){
@@ -3686,9 +3684,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           photoStatus.classList.add('is-error');photoStatus.textContent=error.message||'Could not read the photo. Try again or enter the values manually.';
         }finally{photoButton.disabled=false;}
       });
-      // Food-group fibre suggestions require explicit user approval before filling.
+      // Food-group estimates populate the editable draft, never save automatically.
       let fibreEstimate=item.fibreEstimate&&typeof item.fibreEstimate==='object'?{...item.fibreEstimate}:null;
-      let pendingFibreProposal=null;
       let fibreGroupOverride='';
       let fibrePreparationOverride='';
       const fibreField=document.getElementById('food-n-fibre');
@@ -3701,7 +3698,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.112';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.113';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -3767,7 +3764,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(result.variation==='wide')fibreText('This food group varies widely. Choose a more specific preparation if possible.');
         const change=document.createElement('button');change.type='button';change.className='fibre-estimate-link-button';
         change.textContent='Change food type';fibreSource.append(change);
-        change.addEventListener('click',()=>{pendingFibreProposal=null;fibreSource.replaceChildren();
+        change.addEventListener('click',()=>{fibreSource.replaceChildren();
           fibreText('Choose the food type for this estimate.');addFibreGroupSelector(result.groupId);});
         if(result.forms?.length){
           const label=document.createElement('label');label.className='fibre-estimate-control';
@@ -3793,19 +3790,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           }
           fibreSource.append(details);
         }
-        const accept=document.createElement('button');accept.type='button';accept.className='fibre-estimate-accept';
-        accept.textContent='Use this estimate';fibreSource.append(accept);
-        accept.addEventListener('click',()=>{
-          if(pendingFibreProposal!==result)return;
-          fibreEstimate={...result,source:'Food-group estimate — original sources listed',
-            referenceName:result.groupName,referenceId:'',sourceUrl:result.references?.[0]?.url||''};
-          item.origins.fibre='estimated';
-          fibreField.value=String(result.value);
-          fibreField.dispatchEvent(new Event('input',{bubbles:true}));
-          document.getElementById('food-row-fibre').classList.add('is-estimated');
-          pendingFibreProposal=null;
-          showFibreSource();
-        });
       }
       function requestFibreProposal(){
         if(!estimator){showFibreSource('Food-group reference data could not be loaded.');return;}
@@ -3815,7 +3799,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           baseUnit:document.getElementById('food-base-unit').value,
           groupId:fibreGroupOverride,preparation:fibrePreparationOverride
         });
-        pendingFibreProposal=result.needsGroup?null:result;
+        if(!result.needsGroup&&Number.isFinite(result.value)&&result.value>=0){
+          fibreEstimate={...result,source:'Food-group estimate — original sources listed',
+            referenceName:result.groupName,referenceId:'',sourceUrl:result.references?.[0]?.url||''};
+          fibreField.value=String(result.value);
+          fibreField.dispatchEvent(new Event('input',{bubbles:true}));
+        }
         renderFibreProposal(result);
       }
       showFibreSource();
@@ -3831,18 +3820,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       fibreField.addEventListener('input',()=>{
         if(fibreEstimate&&(fibreField.value.trim()===''||
             roundFood(Number(fibreField.value),2)!==roundFood(Number(fibreEstimate.value),2))){
-          fibreEstimate=null;showFibreSource();
+          fibreEstimate=null;item.origins.fibre='user-entered';showFibreSource();
         }
-        if(pendingFibreProposal){pendingFibreProposal=null;fibreSource.replaceChildren();}
       });
-      // Invalidate estimates on any change in the food identity, including
-      // unaccepted proposals. A manual typed fibre value is not an estimate.
+      // Invalidate estimate attribution when the food identity changes.
       function invalidateFibreEstimate(){
-        if(!fibreEstimate&&!pendingFibreProposal)return;
+        if(!fibreEstimate)return;
         if(fibreEstimate&&fibreField.value.trim()!==''&&Number(fibreField.value)===fibreEstimate.value)fibreField.value='';
-        fibreEstimate=null;pendingFibreProposal=null;fibreGroupOverride='';fibrePreparationOverride='';
+        fibreEstimate=null;fibreGroupOverride='';fibrePreparationOverride='';
         if(item.origins.fibre==='estimated')item.origins.fibre='missing';
         document.getElementById('food-row-fibre').classList.add('is-estimated');
+        updateWaterPreview();
         showFibreSource('Food details changed. Select Provide estimate for a new suggestion.');
       }
       document.getElementById('food-name').addEventListener('input',invalidateFibreEstimate);
@@ -5010,7 +4998,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.112" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.112"></script>
+<script src="piechart-updates.js?v=0.1.113" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.113"></script>
 </body>
 </html>

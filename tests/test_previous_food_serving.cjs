@@ -1,0 +1,21 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+global.window={};require('../piechart-shared.js');
+const {previousFoodServing}=window.PieChartShared;
+const item={id:'water',type:'Food Item',baseUnit:'mL',measures:[{label:'bottle',amount:850}]};
+const old={id:'1',itemId:'water',unit:'mL',quantity:350,createdAt:'2026-11-01T00:00:00Z'};
+const recent={id:'2',itemId:'water',unit:'mL',measure:'bottle',quantity:0.5,createdAt:'2026-11-02T00:00:00Z',date:'2026-10-01'};
+test('newest recording, not selected date, supplies unit and quantity',()=>{
+ assert.deepEqual(previousFoodServing(item,[recent,old]),{unit:'measure:bottle',quantity:0.5});
+ assert.deepEqual(previousFoodServing(item,[old]),{unit:'base',quantity:350});
+});
+test('different account histories and item IDs do not supply defaults',()=>{
+ assert.equal(previousFoodServing(item,[]),null);
+ assert.equal(previousFoodServing(item,[{...recent,itemId:'different'}]),null);
+ assert.equal(previousFoodServing({...item,type:'Dish'},[recent]),null);
+});
+test('removed measure, changed base unit, or invalid quantity cannot be silently reinterpreted',()=>{
+ assert.equal(previousFoodServing({...item,measures:[]},[recent,old]),null);
+ assert.equal(previousFoodServing({...item,baseUnit:'g'},[recent]),null);
+ assert.equal(previousFoodServing(item,[{...recent,quantity:0}]),null);
+});
