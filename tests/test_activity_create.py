@@ -30,7 +30,7 @@ window.__calls={library:[],record:[]};window.PieChartDB={state:st,
  createdAt:'2026-11-27T09:00:00'};st.activityDays.push(record);st.graphRevision++;notify();return record.id;},
  saveFavorite(){throw Error('Favourite should be written by shared library save');},deleteActivity(){}}
 })();</script>'''
-html,count=re.subn(r'<script>/\* PieChart v0\.1\.109 — historical data preparation separated from graph drawing',lambda m:stub+'<script>/* PieChart v0.1.109 — historical data preparation separated from graph drawing',html)
+html,count=re.subn(r'<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing',lambda m:stub+m.group(0),html)
 assert count==1
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])

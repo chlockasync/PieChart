@@ -36,7 +36,7 @@ window.PieChartDB={state:st,subscribe(fn){subscribers.add(fn);fn(st);return()=>s
  deleteFoodEntry(){},deleteWaterEntry(){},deleteWeight(){},saveFavorite(){},saveFoodChanges(){return true;}};
 })();
 </script>'''
-html,count=re.subn(r'<script>/\* PieChart v0\.1\.109 — historical data preparation separated from graph drawing',lambda m:fixture+'<script>/* PieChart v0.1.109 — historical data preparation separated from graph drawing',html)
+html,count=re.subn(r'<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing',lambda m:fixture+m.group(0),html)
 assert count==1
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])

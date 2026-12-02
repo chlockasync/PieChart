@@ -54,7 +54,7 @@ const st={mode:'connected',uid:'chart-test-account',displayName:'Chart Test',ini
  window.testState=st;window.chartNotify=notify;
 })();
 </script>'''
-html,count=re.subn(r'<script>/\* PieChart v0\.1\.10[789] — historical data preparation separated from graph drawing',lambda m:fixture+m.group(0),html)
+html,count=re.subn(r'<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing',lambda m:fixture+m.group(0),html)
 assert count==1,count
 fixed_clock='''
 (()=>{const OriginalDate=Date,instant=new OriginalDate('2026-11-26T21:10:00.000Z');
@@ -104,10 +104,9 @@ def run(page):
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':390,'height':850},timezone_id='Pacific/Auckland')
-    page.add_init_script(fixed_clock)
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
-    page.set_content(html,wait_until='domcontentloaded')
+    page.set_content(html.replace('<head>', '<head><script>'+fixed_clock+'</script>', 1),wait_until='domcontentloaded')
     observations=run(page)
     assert errors==[],errors
     fixture_path=root/'tests'/'fixtures'/'chart_v107_golden.json'

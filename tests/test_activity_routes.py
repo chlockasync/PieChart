@@ -28,7 +28,7 @@ saveFavorite(){throw Error('Unexpected favourite change')},deleteActivity(){}
 };
 })();
 </script>'''
-html,n=re.subn(r'<script>/\* PieChart v0\.1\.109 — historical data preparation separated from graph drawing',lambda m:stub+'<script>/* PieChart v0.1.109 — historical data preparation separated from graph drawing',html)
+html,n=re.subn(r'<script>/\* PieChart v\d+\.\d+\.\d+ — historical data preparation separated from graph drawing',lambda m:stub+m.group(0),html)
 assert n==1,n
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])

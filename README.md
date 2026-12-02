@@ -1,4 +1,4 @@
-# Jules Berne’s Pie Chart — v0.1.110
+# Jules Berne’s Pie Chart — v0.1.111
 
 Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Hosted on GitHub Pages with Google sign-in, shared Food and Activity Libraries, and owner-private history.
 
@@ -10,7 +10,7 @@ Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Host
 - `piechart-chart-data.js` — independent private historical timeline, source aggregation, date-aligned chart ranges, and metric-scale preparation, without DOM, SVG drawing, or Firebase writes.
 - `piechart-db.js` — Firebase adapter for authentication, subscriptions, and writes.
 - `piechart-db-sync.mjs` — pure shared-library change planning, incremental document changes, Noom/step source separation, and pending-write flags.
-- `piechart-updates.js` and `app-version.json` — background release detection for installed PWAs, without a service worker.
+- `piechart-updates.js`, `piechart-sw.js`, and `app-version.json` — background release staging and safe activation for installed PWAs.
 - `firebase-config.js` and `firestore.rules` — Firebase web configuration and active access rules.
 - `activity-math.js` and `calorie-budget.js` — activity and energy calculations.
 - `nz-concise-2021.js`, `au-afcd-r3.js`, `usda-foundation-2026.js` — bundled food references.
@@ -21,7 +21,9 @@ Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Host
 
 Patch ZIPs contain only changed files. Extract a patch into the existing GitHub Pages repository, replacing those filenames, preserving unchanged files, and commit. Apply patch versions in sequence when they modify different files.
 
-**Automatic installed-app updates:** After deploying a patch to GitHub Pages, the installed PWA checks the small `app-version.json` file after initial loading (not on the startup critical path), about every five minutes while running, and on return to the foreground. A newer version triggers an automatic page reload only when it can do so safely: not while editing/recording, scanning, returning from the companion, waiting for Firebase writes, or actively viewing History. It waits for a period of inactivity in an open app. No uninstall/reinstall, service worker, or changes to existing offline/Firestore caching are required. Every future release **must update** the version in `app-version.json` and the HTML page title together. Keep this file in every release patch. Reopening a suspended PWA also loads the current GitHub Pages version when available.
+**Automatic installed-app updates:** The service worker is registered asynchronously 15 seconds after page load. It checks for a changed worker approximately every five minutes, and the browser may also check on navigation. A release is staged only when every listed static resource matches its published SHA-256 integrity digest. A failed or incomplete deployment leaves the current release operational. If the application is hidden, has no active form/scanner/scan handoff/History view or pending write, and no other app window is open, the staged worker can activate; otherwise the browser activates it when the old clients close. Existing documents are never automatically reloaded, even after activation: the next fresh navigation uses the new release. Older release assets remain available to suspended documents. The static cache never contains Firebase responses or personal records. For the first installation of this mechanism, close and reopen the existing v0.1.110 app once to load the new updater if necessary.
+
+**Preparing each future release:** After completing code changes, run `python tools/build_release.py X.Y.ZZZ` from the repository root. This updates the HTML title and release asset URLs, the local database module import URLs (not its logic), `app-version.json`, and the integrity inventory in `piechart-sw.js`. Include all changed files in the delta, and deploy them together. Never reuse a release version for changed files. The versioned URLs prevent a suspended older document from receiving newer modules. Do not manually edit the generated inventory.
 
 Updates to the scanner handoff do not alter Firebase rules, Health Connect, or existing private records. Retain the existing database and food reference files.
 
@@ -203,9 +205,6 @@ v0.1.107 fixture; v0.1.109 matches this v0.1.108 baseline exactly. Firebase
 synchronisation is not an off-device historical backup; backup and restore are
 still a separate unresolved requirement.
 
-## Update and scanner regression tests
+## Update regression tests
 
-Run `node --test tests/test_pwa_updates.cjs` and
-`python tests/test_scanner_visibility.py` alongside the existing test suite.
-The camera test uses a simulated device, not live Android permission prompts.
-The update tests simulate published versions and pending edits/writes, not real GitHub Pages cache propagation.
+Run `node --test tests/test_pwa_updates.cjs` and `python tests/test_pwa_updates.py` alongside the existing test suite. The browser test exercises actual Chromium service-worker installation, staging, failed deployments, and activation across fresh navigations using a local HTTP server. The unit tests simulate visibility and operation state; neither test simulates real Android lifecycle suspension or GitHub Pages CDN propagation.
