@@ -33,7 +33,8 @@ window.__writes={library:[],record:[]};
 window.PieChartDB={state:st,subscribe(f){subscribers.add(f);f(st);return()=>subscribers.delete(f);},
  saveFoodChanges(previous,next){window.__writes.library.push({previous,next:structuredClone(next)});st.foods=structuredClone(next);return true;},
  recordFood(date,payload){window.__writes.record.push({date,payload});st.foodEntries.push({...payload,date,id:'serving-1',createdAt:new Date().toISOString()});st.graphRevision++;notify();return 'serving-1';},
- changeMeasureType(oldName,newName){window.__measureChanges=(window.__measureChanges||[]).concat([[oldName,newName]]);st.measureTypes=st.measureTypes.filter(n=>n!==oldName);if(newName!==null)st.measureTypes.push(newName);notify();return true;},
+ changeMeasureType(oldName,newName){window.__measureChanges=(window.__measureChanges||[]).concat([[oldName,newName]]);st.measureTypes=oldName===null?[...st.measureTypes,newName]:st.measureTypes.flatMap(n=>n!==oldName?[n]:newName===null?[]:[newName]);notify();return true;},
+ reorderMeasureTypes(order){st.measureTypes=order;notify();},saveWaterFavouriteThreshold(value){st.waterFavouriteThreshold=value;notify();},
  saveFavorite(){},deleteFoodEntry(){},deleteWaterEntry(){},recordWater(){},recordWeight(){}
 };
 })();</script>'''
@@ -214,9 +215,17 @@ with sync_playwright() as p:
     page.locator('#measure-type-new').fill('Mug')
     page.locator('#measure-type-add').click()
     row=page.locator('#measure-type-rows .food-measure-row').filter(has=page.get_by_role('button',name='Remove Mug'))
-    row.locator('input').fill('Travel Mug');row.get_by_role('button',name='Save').click()
+    row.locator('input').fill('Travel Mug');row.locator('input').press('Enter')
+    assert page.get_by_role('button',name='Save',exact=True).count()==0
+    grip=page.get_by_role('button',name='Drag to reorder Travel Mug')
+    start=grip.bounding_box();end=page.get_by_role('button',name='Drag to reorder Bottle').bounding_box()
+    page.mouse.move(start['x']+start['width']/2,start['y']+start['height']/2);page.mouse.down();page.mouse.move(end['x']+end['width']/2,end['y']+2,steps=10);page.mouse.up()
+    assert page.evaluate('window.PieChartDB.state.measureTypes')==['Travel Mug','Bottle','Cup','Packet']
     page.get_by_role('button',name='Remove Travel Mug').click()
     assert page.evaluate('window.__measureChanges')==[[None,'Mug'],['Mug','Travel Mug'],['Travel Mug',None]]
     assert not page.evaluate('window.__writes.library.length')
-    assert_clean(errors);page.close();print('PASS shared measure settings add, rename and remove')
+    page.locator('#entry-close').click();page.locator('#settings-configuration').click()
+    threshold=page.locator('#water-favourite-threshold');threshold.dblclick();threshold.fill('250');threshold.press('Enter')
+    assert page.evaluate('window.PieChartDB.state.waterFavouriteThreshold')==250
+    assert_clean(errors);page.close();print('PASS shared measure settings add, rename, reorder, remove and personal configuration')
     browser.close()

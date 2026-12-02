@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.115</title>
+  <title>Jules Berne's Pie Chart — v0.1.116</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.115.
+/* Jules Berne's Pie Chart — single visual system, v0.1.116.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -458,6 +458,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .food-unit-input input::placeholder {color:#9b9eaa;font-size:12px}
 .food-measures {display:grid;gap:7px}
 #measure-type-rows {display:grid;gap:7px}
+.food-measure-row.measure-type-sort-row {grid-template-columns:28px minmax(0,1fr) 28px}
+.measure-type-sort-row .recipe-grip{border:0;background:transparent;color:#69809c}
+.measure-type-sort-row.is-dragging{background:#edf2fa}
+.measure-type-sort-row.is-drop-target{border-top:2px solid #8664c9}
 .food-measure-row.measure-type-add-row {grid-template-columns:minmax(0,1fr) 120px}
 .food-measure-row {display:grid;grid-template-columns:minmax(0,1fr) 120px 28px;gap:7px}
 .food-measure-row input {min-width:0;width:100%;border:1px solid #c5d4e5;border-radius:8px;padding:8px 10px;background:#fff}
@@ -666,17 +670,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.115"></script>
-<script src="au-afcd-r3.js?v=0.1.115"></script>
-<script src="usda-foundation-2026.js?v=0.1.115"></script>
+<script src="nz-concise-2021.js?v=0.1.116"></script>
+<script src="au-afcd-r3.js?v=0.1.116"></script>
+<script src="usda-foundation-2026.js?v=0.1.116"></script>
 
 
-<script src="activity-math.js?v=0.1.115"></script><script src="calorie-budget.js?v=0.1.115"></script>
-<script src="piechart-shared.js?v=0.1.115"></script>
-<script src="piechart-entry-flows.js?v=0.1.115"></script>
-<script src="piechart-fdm-flows.js?v=0.1.115"></script>
-<script src="piechart-chart-data.js?v=0.1.115"></script>
-<script>/* PieChart v0.1.115 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.116"></script><script src="calorie-budget.js?v=0.1.116"></script>
+<script src="piechart-shared.js?v=0.1.116"></script>
+<script src="piechart-entry-flows.js?v=0.1.116"></script>
+<script src="piechart-fdm-flows.js?v=0.1.116"></script>
+<script src="piechart-chart-data.js?v=0.1.116"></script>
+<script>/* PieChart v0.1.116 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -1776,13 +1780,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(!nutrientKeys.every(k=>Number.isFinite(item.values?.[k])))throw new Error('An ingredient has incomplete nutrients.');
       return {values:item.values,weight:100,estimatedWeight:item.baseUnit==='mL',
         waterMlPer100:waterFromFood(item),waterMl:waterFromFood(item),
+        namedWaterMl:isWaterFood(item)&&item.baseUnit==='mL'?100:0,containsWater:isWaterFood(item),
         totals:Object.fromEntries([...nutrientKeys,'energyKj'].map(k=>[k,(item.values?.[k]||0)]))};
     }
     const stack=new Set(previous);stack.add(item.id);
     const lines=recipeIngredients(item);
     if(!lines.length)throw new Error('Add at least one ingredient.');
     const totals=Object.fromEntries([...nutrientKeys,'energyKj'].map(k=>[k,0]));
-    let weight=0,estimatedWeight=false,waterMl=0;
+    let weight=0,estimatedWeight=false,waterMl=0,namedWaterMl=0,containsWater=false;
     for(const row of lines){
       const ingredient=approvedFoods.find(x=>x.id===row.itemId);
       if(!ingredient)throw new Error('An ingredient was removed from the library.');
@@ -1795,6 +1800,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         throw new Error(row.unit==='measure'?'An ingredient measurement has changed. Choose a current measure.':'Invalid ingredient quantity.');
       weight+=amount;
       waterMl+=(child.waterMlPer100||0)*amount/100;
+      namedWaterMl+=child.namedWaterMl*amount/child.weight;
+      containsWater=containsWater||child.containsWater;
       estimatedWeight=estimatedWeight||child.estimatedWeight||(ingredient.baseUnit==='mL'&&row.unit!=='whole');
       for(const k of Object.keys(totals)){
         const val=k==='energyKj'?(Number.isFinite(child.values.energyKj)?child.values.energyKj:window.PieChartShared.kcalToKj(child.values.calories)):child.values[k];
@@ -1803,7 +1810,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     if(weight<=0)throw new Error('Recipe has no measurable quantity.');
     const values=Object.fromEntries(Object.keys(totals).map(k=>[k,roundFood(totals[k]*100/weight)]));
-    return {values,totals,weight:roundFood(weight,2),estimatedWeight,waterMl:roundFood(waterMl),waterMlPer100:roundFood(waterMl*100/weight)};
+    return {values,totals,weight:roundFood(weight,2),estimatedWeight,namedWaterMl,containsWater,waterMl:roundFood(waterMl),waterMlPer100:roundFood(waterMl*100/weight)};
   }
   function refreshRecipes(){
     for(const item of approvedFoods){
@@ -2849,6 +2856,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(!waterView)return true;
       try{return nutritionOf(item).waterMl>0;}catch{return false;}
     };
+    const acceptsFavourite=item=>{
+      if(!diaryDate)return true;
+      try{
+        const info=nutritionOf(item);
+        return waterView?info.containsWater:info.namedWaterMl<=(diaryDb?.state.waterFavouriteThreshold??100);
+      }catch{return !waterView;}
+    };
     const recordFdm=item=>openFoodRecord(item,diaryKind);
     clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
     const foodSearchMarkup='<div class="food-lookup-controls"><input class="food-search" id="food-library-search" type="search" autocomplete="off" aria-label="Search food name or barcode" placeholder="Food name or barcode" spellcheck="false"><button id="food-camera" type="button" title="Use camera to scan a barcode">Scan</button></div>';
@@ -2948,11 +2962,15 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const signature=JSON.stringify(names);if(list.dataset.signature===signature)return;
       list.dataset.signature=signature;list.replaceChildren(...names.map(name=>new Option(name,name)));
     }
+    let lastThreshold=diaryDb?.state.waterFavouriteThreshold??100;
+    function refreshConfiguration(){const threshold=diaryDb?.state.waterFavouriteThreshold??100;if(threshold!==lastThreshold){lastThreshold=threshold;refreshFoodSearch();}}
+    window.addEventListener('piechart-db-state',refreshConfiguration);
     window.addEventListener('piechart-db-state',refreshMeasureTypes);
     window.addEventListener('piechart-foods-refreshed',refreshFoodSearch);
     entryCleanup=()=>{
       window.removeEventListener('piechart-foods-refreshed',refreshFoodSearch);
       window.removeEventListener('piechart-db-state',refreshMeasureTypes);
+      window.removeEventListener('piechart-db-state',refreshConfiguration);
       mainSearch.dispose();
     };
     // In the diary, focusing an empty search starts with a blank results area.
@@ -2989,7 +3007,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           return;
         }
         if(!q&&!showOnEmpty){resultContainer.replaceChildren();resultContainer.hidden=true;return;}
-        const {numeric,local,nz,au,usda}=findFoodMatches(query,accept);
+        const {numeric,local,nz,au,usda}=findFoodMatches(query,item=>accept(item)&&(q||searchInput!==input||!diaryDate||acceptsFavourite(item)));
         const barcodeMatches=numeric&&q===scannedQuery?scanned.filter(accept):[];
         const out=[];
         for(const item of local)out.push(resultRow(item,'local',onPick));
@@ -3286,43 +3304,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           grip.textContent='⠿';grip.setAttribute('aria-label','Drag to reorder '+item.name);
           grip.title='Drag to reorder '+item.name;
           const title=document.createElement('span');title.className='recipe-line-title';title.textContent=item.name;
-          grip.addEventListener('pointerdown',event=>{
-            if(event.button!==0||lines.querySelector('.recipe-line.is-dragging'))return;
-            event.preventDefault();
-            const startY=event.clientY;
-            let moved=false;
-            grip.setPointerCapture(event.pointerId);
-            line.classList.add('is-dragging');
-            let dropIndex=draft.findIndex(rowItem=>rowItem.key===row.key);
-            const move=e=>{
-              if(e.pointerId!==event.pointerId)return;
-              if(!moved&&Math.abs(e.clientY-startY)<5)return;
-              moved=true;e.preventDefault();
-              const others=[...lines.querySelectorAll('.recipe-line')].filter(node=>node!==line);
-              const index=others.findIndex(node=>{
-                const box=node.getBoundingClientRect();return e.clientY<box.top+box.height/2;
-              });
-              dropIndex=index===-1?others.length:index;
-              for(const node of others)node.classList.remove('is-drop-target');
-              if(others[dropIndex])others[dropIndex].classList.add('is-drop-target');
-            };
-            const finish=e=>{
-              if(e.pointerId!==event.pointerId)return;
-              grip.removeEventListener('pointermove',move);
-              grip.removeEventListener('pointerup',finish);
-              grip.removeEventListener('pointercancel',finish);
-              line.classList.remove('is-dragging');
-              try{grip.releasePointerCapture(event.pointerId)}catch{}
-              for(const node of lines.querySelectorAll('.recipe-line'))node.classList.remove('is-drop-target');
-              if(moved&&e.type==='pointerup'){
-                draft=draft.filter(rowItem=>rowItem.key!==row.key);
-                draft.splice(dropIndex,0,row);
-                renderLines();
-              }
-            };
-            grip.addEventListener('pointermove',move);
-            grip.addEventListener('pointerup',finish);
-            grip.addEventListener('pointercancel',finish);
+          bindReorderGrip(grip,line,lines,'recipe-line',dropIndex=>{
+            draft=draft.filter(rowItem=>rowItem.key!==row.key);
+            draft.splice(dropIndex,0,row);renderLines();
           });
           const number=document.createElement('input');number.type='number';number.min='0.001';number.step='any';number.inputMode='decimal';number.setAttribute('aria-label','Quantity of '+item.name);number.value=row.quantity;
           const unit=document.createElement('select');unit.setAttribute('aria-label','Measurement for '+item.name);
@@ -3708,7 +3692,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.115';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.116';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -4927,19 +4911,74 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     updateDateControls();renderChartDateMarker();
   }
   document.querySelector('.date-button').addEventListener('click',toggleChartDateSelector);
+  function bindReorderGrip(grip,line,lines,rowClass,onDrop){
+    grip.addEventListener('pointerdown',event=>{
+            if(event.button!==0||lines.querySelector('.'+rowClass+'.is-dragging'))return;
+            event.preventDefault();
+            const startY=event.clientY;
+            let moved=false;
+            grip.setPointerCapture(event.pointerId);
+            line.classList.add('is-dragging');
+            let dropIndex=[...lines.children].indexOf(line);
+            const move=e=>{
+              if(e.pointerId!==event.pointerId)return;
+              if(!moved&&Math.abs(e.clientY-startY)<5)return;
+              moved=true;e.preventDefault();
+              const others=[...lines.querySelectorAll('.'+rowClass)].filter(node=>node!==line);
+              const index=others.findIndex(node=>{
+                const box=node.getBoundingClientRect();return e.clientY<box.top+box.height/2;
+              });
+              dropIndex=index===-1?others.length:index;
+              for(const node of others)node.classList.remove('is-drop-target');
+              if(others[dropIndex])others[dropIndex].classList.add('is-drop-target');
+            };
+            const finish=e=>{
+              if(e.pointerId!==event.pointerId)return;
+              grip.removeEventListener('pointermove',move);
+              grip.removeEventListener('pointerup',finish);
+              grip.removeEventListener('pointercancel',finish);
+              line.classList.remove('is-dragging');
+              try{grip.releasePointerCapture(event.pointerId)}catch{}
+              for(const node of lines.querySelectorAll('.'+rowClass))node.classList.remove('is-drop-target');
+              if(moved&&e.type==='pointerup'){
+                onDrop(dropIndex);
+              }
+            };
+            grip.addEventListener('pointermove',move);
+            grip.addEventListener('pointerup',finish);
+            grip.addEventListener('pointercancel',finish);
+          });
+  }
   function openSettingsPage(){
     showEntry('Settings',`<div class="entry-form settings-links">
       <button type="button" class="entry-affirm" id="settings-food-library">Food library</button>
       <button type="button" class="entry-affirm" id="settings-activity-library">Activity library</button>
       <button type="button" class="entry-affirm" id="settings-measure-types">Measure Types</button>
+      <button type="button" class="entry-affirm" id="settings-configuration">Configuration</button>
       <button type="button" class="entry-affirm" id="settings-targets">Details & Targets</button>
       <button type="button" class="entry-affirm" id="settings-account">Account</button>
     </div>`);
     document.getElementById('settings-food-library').addEventListener('click',openFoodLibrary);
     document.getElementById('settings-activity-library').addEventListener('click',()=>openActivityLibrary(false));
     document.getElementById('settings-measure-types').addEventListener('click',openMeasureTypesPage);
+    document.getElementById('settings-configuration').addEventListener('click',openConfigurationPage);
     document.getElementById('settings-targets').addEventListener('click',openTargetsPage);
     document.getElementById('settings-account').addEventListener('click',openAccountPage);
+  }
+  function openConfigurationPage(){
+    const db=window.PieChartDB;
+    showEntry('Configuration',`<div class="entry-form"><label for="water-favourite-threshold">Food favourites water exclusion threshold (mL)</label><input id="water-favourite-threshold" type="number" min="0" step="any" inputmode="decimal"><p id="configuration-status" role="status"></p></div>`);
+    const field=document.getElementById('water-favourite-threshold'),status=document.getElementById('configuration-status');
+    let observed;
+    function render(state){if(!field.isConnected)return;field.disabled=state.mode!=='connected'||!state.targetsLoaded;
+      const next=state.waterFavouriteThreshold??100;if(next!==observed){observed=next;if(document.activeElement!==field)field.value=next;}
+      status.textContent=state.error||'';
+    }
+    function commit(){if(field.disabled||field.value===String(observed))return;
+      try{if(!field.value.trim())throw new Error('Enter a threshold.');db.saveWaterFavouriteThreshold(Number(field.value));status.textContent='Change queued for synchronisation.';}
+      catch(error){status.textContent=error.message;field.value=observed;}}
+    field.addEventListener('change',commit);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();field.blur();}});
+    if(db?.subscribe)entryCleanup=db.subscribe(render);else render({});
   }
   function openMeasureTypesPage(){
     const db=window.PieChartDB;
@@ -4961,15 +5000,27 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       else status.textContent=state.measureTypesPending?'Changes waiting to synchronise.':'';
       const names=state.measureTypes||[];
       const next=JSON.stringify([names,editable]);if(next===signature)return;signature=next;
-      rows.replaceChildren();
-      for(const name of names){
-        const row=document.createElement('div');row.className='food-measure-row';
-        row.innerHTML=`<input aria-label="Measure type" value="${safe(name)}"><button class="food-secondary-action" type="button">Save</button><button type="button" aria-label="Remove ${safe(name)}">×</button>`;
-        const [save,remove]=row.querySelectorAll('button');const field=row.querySelector('input');
-        field.disabled=save.disabled=remove.disabled=!editable;
-        save.onclick=()=>change(name,field.value);
+      const existing=new Map([...rows.children].map(row=>[row.dataset.measureName,row]));
+      for(const [name,row] of existing)if(!names.includes(name)){row.remove();existing.delete(name);}
+      for(const [position,name] of names.entries()){
+        const previous=existing.get(name);
+        if(previous){for(const control of previous.querySelectorAll('input,button'))control.disabled=!editable;
+          if(rows.children[position]!==previous)rows.insertBefore(previous,rows.children[position]||null);continue;}
+        const row=document.createElement('div');row.className='food-measure-row measure-type-sort-row';row.dataset.measureName=name;
+        row.innerHTML=`<button type="button" class="recipe-grip" aria-label="Drag to reorder ${safe(name)}">⠿</button><input aria-label="Measure type" value="${safe(name)}"><button type="button" aria-label="Remove ${safe(name)}">×</button>`;
+        const [grip,remove]=row.querySelectorAll('button');const field=row.querySelector('input');
+        field.disabled=grip.disabled=remove.disabled=!editable;
+        field.addEventListener('change',()=>{if(field.value.trim()!==name&&!change(name,field.value))field.value=name;});
+        field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();field.blur();}});
         remove.onclick=()=>change(name,null);
-        rows.append(row);
+        bindReorderGrip(grip,row,rows,'measure-type-sort-row',index=>{
+          const current=db.state.measureTypes;
+          if(!current.includes(name))return;
+          const order=current.filter(n=>n!==name);order.splice(index,0,name);
+          if(order.every((n,i)=>n===current[i]))return;
+          try{db.reorderMeasureTypes(order);}catch(error){status.textContent=error.message;}
+        });
+        rows.insertBefore(row,rows.children[position]||null);
       }
     }
     add.onclick=()=>{if(change(null,input.value))input.value='';};
@@ -5066,7 +5117,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.115" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.115"></script>
+<script src="piechart-updates.js?v=0.1.116" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.116"></script>
 </body>
 </html>

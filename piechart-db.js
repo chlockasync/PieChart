@@ -2,13 +2,13 @@
    Firestore uses owner-private personal collections and member-only approved food and activity libraries.
    No private key belongs in a GitHub Pages app. An administrator manually provisions
    the initial two membership documents through Firebase Console. */
-import {firebaseConfig} from './firebase-config.js?v=0.1.115';
-import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange} from './piechart-db-sync.mjs?v=0.1.115';
+import {firebaseConfig} from './firebase-config.js?v=0.1.116';
+import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.116';
 
 const listeners=new Set();
 const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',
   foods:[],activityLibrary:[],measureTypes:[...DEFAULT_MEASURE_TYPES],measureTypesLoaded:false,measureTypesError:'',measureTypesPending:false,favorites:{foods:{},activities:{}},favoritesLoaded:false,favoritesFromCache:true,favoritesPending:false,activityLibraryLoaded:false,activityLibraryFromCache:true,activityLibraryPending:false,foodsFromCache:false,pending:false,online:navigator.onLine,
-  weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},details:{},targetsLoaded:false,targetsFromCache:true,
+  weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},waterFavouriteThreshold:100,details:{},targetsLoaded:false,targetsFromCache:true,
   weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,
   weightsPending:false,watersPending:false,foodEntriesPending:false,activityDaysPending:false,stepDaysPending:false,targetsPending:false,initialRemoteFoods:false,graphRevision:0,graphChange:null,libraryRevision:0};
 let app,auth,db,sdkAuth,sdkStore;
@@ -106,7 +106,7 @@ function clearAccount(){
   sharedFoods=[];sharedActivities=[];privateDocumentMaps.clear();
   state.measureTypes=[...DEFAULT_MEASURE_TYPES];state.measureTypesLoaded=false;state.measureTypesError='';state.measureTypesPending=false;
   state.uid='';state.displayName='';state.email='';state.foods=[];state.activityLibrary=[];state.favorites={foods:{},activities:{}};state.favoritesLoaded=false;state.favoritesFromCache=true;state.favoritesPending=false;state.activityLibraryLoaded=false;state.activityLibraryFromCache=true;state.activityLibraryPending=false;state.foodsFromCache=false;state.weights=[];
-  state.waters=[];state.foodEntries=[];state.activityDays=[];state.stepDays=[];state.noomDays=[];state.targets={};state.details={};state.targetsLoaded=false;state.targetsFromCache=true;
+  state.waters=[];state.foodEntries=[];state.activityDays=[];state.stepDays=[];state.noomDays=[];state.targets={};state.waterFavouriteThreshold=100;state.details={};state.targetsLoaded=false;state.targetsFromCache=true;
   state.weightsLoaded=false;state.watersLoaded=false;state.foodEntriesLoaded=false;state.activityDaysLoaded=false;state.stepDaysLoaded=false;state.privatePending=false;
   state.weightsPending=false;state.watersPending=false;state.foodEntriesPending=false;state.activityDaysPending=false;state.stepDaysPending=false;state.targetsPending=false;
   state.initialRemoteFoods=false;state.pending=false;state.privateFromCache=true;state.graphChange=null;
@@ -263,6 +263,9 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
         sex:['female','male'].includes(details.sex)?details.sex:null
       };
       const ready=snapshot.exists()||!snapshot.metadata.fromCache;
+      const threshold=Number.isFinite(values.waterFavouriteThreshold)&&values.waterFavouriteThreshold>=0?values.waterFavouriteThreshold:100;
+      const configurationChanged=ready&&threshold!==state.waterFavouriteThreshold;
+      if(ready)state.waterFavouriteThreshold=threshold;
       const changed=ready&&(!state.targetsLoaded||JSON.stringify(nextTargets)!==JSON.stringify(state.targets)||
         JSON.stringify(nextDetails)!==JSON.stringify(state.details));
       const metadataChanged=state.targetsFromCache!==snapshot.metadata.fromCache||
@@ -272,7 +275,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       state.targetsPending=snapshot.metadata.hasPendingWrites;
       state.privatePending=privateWritesPending(state);
       if(changed)broadcast({graphAll:true,graphKind:'targets'});
-      else if(metadataChanged)broadcast();
+      else if(metadataChanged||configurationChanged)broadcast();
     },error=>{if(epoch===authEpoch&&streamEpoch===dataStreamEpoch){state.error=friendly(error);broadcast();}});
 }
 function watchMeasureTypes(epoch,streamEpoch){
@@ -291,7 +294,24 @@ function changeMeasureType(oldName,newName){
   if(!state.measureTypesLoaded||state.measureTypesError)throw new Error('Shared measure types are not available.');
   const overrides=measureTypeChange(state.measureTypes,oldName,newName);
   if(!Object.keys(overrides).length)return false;
+  const name=newName===null?null:String(newName).trim();
+  overrides.order=oldName===null?[...state.measureTypes,name]:state.measureTypes.flatMap(n=>n!==oldName?[n]:name===null?[]:[name]);
+  return writeMeasureTypes(overrides);
+}
+function writeMeasureTypes(overrides){
   trackWrite(sdkStore.setDoc(sdkStore.doc(db,'sharedSettings','measureTypes'),{overrides},{merge:true}),error=>{state.measureTypesError=error;broadcast();});
+  return true;
+}
+function reorderMeasureTypes(order){
+  requireMembership();
+  if(!state.measureTypesLoaded||state.measureTypesError)throw new Error('Shared measure types are not available.');
+  return writeMeasureTypes({order:measureTypeOrder(state.measureTypes,order)});
+}
+function saveWaterFavouriteThreshold(value){
+  requireMembership();
+  if(!state.targetsLoaded)throw new Error('Personal settings have not finished loading.');
+  if(!Number.isFinite(value)||value<0)throw new Error('Enter a non-negative threshold.');
+  trackWrite(sdkStore.setDoc(sdkStore.doc(db,'users',state.uid,'settings','targets'),{waterFavouriteThreshold:value},{merge:true}));
   return true;
 }
 function watchFoods(uid,epoch){
@@ -557,6 +577,6 @@ window.addEventListener('offline',()=>{state.online=false;broadcast()});
 function hasUnsyncedWrites(){
   return state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount();
 }
-window.PieChartDB={state,hasUnsyncedWrites,subscribe,signIn,signOut,changeMeasureType,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
+window.PieChartDB={state,hasUnsyncedWrites,subscribe,signIn,signOut,changeMeasureType,reorderMeasureTypes,saveWaterFavouriteThreshold,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
 broadcast();
 if(configured)initialize();

@@ -18,13 +18,14 @@ fixture='''<script>
 (function(){
 const food={id:'food-abcdef123456',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
  values:{calories:115.4,energyKj:482.83,protein:2.3,fats:0.9,carbs:24,fibre:1.8}};
-const water={id:'water-abcdef12345',type:'Food Item',name:'Drink Bottle',approved:true,baseUnit:'mL',favorite:true,measures:[{label:'bottle',amount:850}],
+const water={id:'water-abcdef12345',type:'Food Item',name:'Water',approved:true,baseUnit:'mL',favorite:true,measures:[{label:'bottle',amount:850}],
  waterRemainderPercent:100,values:{calories:0,energyKj:0,protein:0,fats:0,carbs:0,fibre:0}};
 const dish={id:'dish-water123456',type:'Dish',name:'Wet Dish',approved:true,favorite:true,components:[{key:'w',itemId:water.id,quantity:400,unit:'base'},{key:'r',itemId:food.id,quantity:100,unit:'base'}]};
 const meal={id:'meal-water123456',type:'Meal',name:'Wet Meal',approved:true,favorite:true,components:[{key:'d',itemId:dish.id,quantity:1,unit:'whole'}]};
+const juice={id:'juice-12345678',type:'Food Item',name:'Juice',approved:true,baseUnit:'mL',favorite:true,waterRemainderPercent:100,values:{calories:40,energyKj:167.36,protein:0,fats:0,carbs:10,fibre:0}};
 const dry={id:'dry-dish123456',type:'Dish',name:'Dry Dish',approved:true,favorite:true,components:[{key:'r',itemId:food.id,quantity:100,unit:'base'}]};
 const today=window.PieChartShared.localDay();
-const st={mode:'connected',uid:'test-user',initialRemoteFoods:true,foods:[food,water,dish,meal,dry],activityLibrary:[],activityLibraryLoaded:true,
+const st={mode:'connected',uid:'test-user',initialRemoteFoods:true,foods:[food,water,dish,meal,dry,juice],activityLibrary:[],activityLibraryLoaded:true,
  libraryRevision:1,graphRevision:1,favoritesLoaded:true,targetsLoaded:true,targets:{},details:{heightCm:176},
  weights:[],waters:[{id:"legacy",date:today,ml:200}],foodEntries:[],activityDays:[],stepDays:[],noomDays:[{date:today,noom:{waterMl:300}}],
  weightsLoaded:true,watersLoaded:true,foodEntriesLoaded:true,activityDaysLoaded:true,stepDaysLoaded:true};
@@ -69,13 +70,20 @@ with sync_playwright() as p:
     page.locator('#entry-close').click()
     assert page.locator('#entry-backdrop').is_hidden()
     print('PASS Food: Today -> favourite -> review -> Back -> record serving -> private diary')
-    # Water is the same diary, filtered by calculated FDM water contribution.
+    # Water favourites additionally require the specific Water Food Item.
+    open_metric('calories')
+    fav=page.locator('#diary-favourites-results')
+    assert all(name not in fav.inner_text() for name in ['Wet Dish','Wet Meal'])
+    assert 'Juice' in fav.inner_text()
+    page.locator('#food-library-search').fill('Wet')
+    assert 'Wet Meal' in page.locator('#food-result-groups').inner_text()
+    page.locator('#entry-close').click()
     open_metric('water')
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     assert page.locator('#food-daily-remaining').evaluate("el=>el.classList.contains('water')")
     fav=page.locator('#diary-favourites-results')
-    assert all('★ '+name in fav.inner_text() for name in ['Drink Bottle','Wet Dish','Wet Meal'])
-    assert all(name not in fav.inner_text() for name in ['Brown Rice','Dry Dish'])
+    assert all('★ '+name in fav.inner_text() for name in ['Water','Wet Dish','Wet Meal'])
+    assert all(name not in fav.inner_text() for name in ['Brown Rice','Dry Dish','Juice'])
     records=page.locator('#diary-records')
     assert 'Noom daily water total' in records.inner_text() and 'Earlier water recording' in records.inner_text()
     assert 'Brown Rice' not in records.inner_text()
@@ -85,7 +93,7 @@ with sync_playwright() as p:
     search.fill('Wet')
     assert '★ Wet Meal' in page.locator('#food-result-groups').inner_text()
     search.fill('');search.blur()
-    fav.get_by_role('button',name='Drink Bottle',exact=False).click()
+    fav.get_by_role('button',name='Water',exact=False).click()
     page.locator('#food-record-serving').click()
     page.locator('#food-record-unit').select_option('measure:bottle')
     page.locator('#food-record-form button[type=submit]').click()
@@ -94,19 +102,19 @@ with sync_playwright() as p:
     assert page.evaluate('window.__writes.water.length')==0
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     assert '850 mL' in records.inner_text()
-    assert records.locator('.food-diary-row').filter(has_text='Drink Bottle').locator('.food-diary-qty').inner_text()=='x1'
-    records.get_by_role('button',name='Drink Bottle',exact=False).first.click()
+    assert records.locator('.food-diary-line').filter(has=page.get_by_role('button',name='Delete Water recorded serving')).locator('.food-diary-qty').inner_text()=='x1'
+    records.get_by_role('button',name=re.compile(r'^Water \d+ mL towards water')).click()
     page.locator('#diary-edit-qty').dblclick()
     page.locator('#diary-edit-qty').fill('0.5')
     page.locator('#diary-edit-form button[type=submit]').click()
     assert '425 mL' in records.inner_text()
-    assert records.locator('.food-diary-row').filter(has_text='Drink Bottle').locator('.food-diary-qty').inner_text()=='x0.5'
+    assert records.locator('.food-diary-line').filter(has=page.get_by_role('button',name='Delete Water recorded serving')).locator('.food-diary-qty').inner_text()=='x0.5'
     assert 'water' in page.locator('#entry-heading').inner_text().lower()
     page.locator('#entry-close').click()
     open_metric('calories')
-    assert 'Drink Bottle' in records.inner_text() and 'Brown Rice' in records.inner_text()
+    assert records.get_by_role('button',name='Delete Water recorded serving').count()==1 and 'Brown Rice' in records.inner_text()
     # Food and Water consult the same private serving history, including edits.
-    fav.get_by_role('button',name='Drink Bottle',exact=False).click()
+    fav.get_by_role('button',name='Water',exact=False).click()
     page.locator('#food-record-serving').click()
     assert page.locator('#food-record-unit').input_value()=='measure:bottle'
     assert page.locator('#food-record-quantity').input_value()=='0.5'
@@ -115,11 +123,11 @@ with sync_playwright() as p:
     page.locator('#entry-close').click()
     open_metric('water')
     page.on('dialog',lambda d:d.accept())
-    records.get_by_role('button',name='Delete Drink Bottle recorded serving').click()
-    assert 'Drink Bottle' not in records.inner_text()
+    records.get_by_role('button',name='Delete Water recorded serving').click()
+    assert records.get_by_role('button',name='Delete Water recorded serving').count()==0
     page.locator('#entry-close').click()
     open_metric('calories')
-    assert 'Drink Bottle' not in records.inner_text() and 'Brown Rice' in records.inner_text()
+    assert records.get_by_role('button',name='Delete Water recorded serving').count()==0 and 'Brown Rice' in records.inner_text()
     page.locator('#entry-close').click()
     # Creating a water favourite uses the existing Food Item editor and serving form.
     open_metric('water')
@@ -142,7 +150,7 @@ with sync_playwright() as p:
     page.locator('#food-record-form button[type=submit]').click()
     assert page.evaluate('window.__writes.food.at(-1).payload.waterMl')==150
     assert 'Small Glass' in records.inner_text()
-    assert 'Small Glass' in fav.inner_text()
+    assert 'Small Glass' not in fav.inner_text()
     page.locator('#entry-close').click()
     print('PASS Water: shared favourites, nested recipes, search, historical records, record, edit, delete and cross-diary consistency')
     # Weight entry with cancel should not record or leave stale screen history.

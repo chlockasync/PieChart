@@ -192,3 +192,15 @@ test('shared measure suggestions merge only changed names and do not touch food 
   old.onChange(snap({'n_Stale':true}));
   assert.ok(!f.api.state.measureTypes.includes('Stale'));
 });
+
+ test('measure ordering and threshold writes use only existing shared and owner-private paths',()=>{
+ const f=fixture();f.testHooks.watchFoods('account-one',1);
+ f.emit('sharedSettings/measureTypes',{exists:()=>false,data:()=>({}),metadata:f.standardMeta});
+ const names=[...f.api.state.measureTypes];const order=[names.at(-1),...names.slice(0,-1)];
+ f.api.reorderMeasureTypes(order);assert.equal(f.events.single[0].path,'sharedSettings/measureTypes');
+ assert.deepEqual([...f.events.single[0].data.overrides.order],order);
+ f.emit('users/account-one/settings/targets',{exists:()=>true,data:()=>({waterFavouriteThreshold:125}),metadata:f.standardMeta});
+ assert.equal(f.api.state.waterFavouriteThreshold,125);f.api.saveWaterFavouriteThreshold(250);
+ assert.equal(f.events.single[1].path,'users/account-one/settings/targets');assert.equal(f.events.single[1].data.waterFavouriteThreshold,250);
+ f.testHooks.switchAccount('account-two');assert.equal(f.api.state.waterFavouriteThreshold,100);
+ });

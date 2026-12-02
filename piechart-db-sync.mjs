@@ -79,7 +79,8 @@ export function resolveMeasureTypes(overrides){
     if(!name||typeof on!=='boolean')continue;
     if(on)names.add(name);else names.delete(name);
   }
-  return [...names].sort((a,b)=>a.localeCompare(b,'en-NZ'));
+  const order=Array.isArray(overrides?.order)?overrides.order:DEFAULT_MEASURE_TYPES;
+  return [...new Set([...order.filter(n=>names.has(n)),...names])];
 }
 export function measureTypeChange(names,oldName,newName){
   if(oldName!==null&&!names.includes(oldName))throw new Error('This measure type has changed. Try again.');
@@ -92,4 +93,9 @@ export function measureTypeChange(names,oldName,newName){
   if(oldName!==null)changes[key(oldName)]=false;
   if(name!==null)changes[key(name)]=true;
   return changes;
+}
+
+export function measureTypeOrder(names,order){
+  if(!Array.isArray(order)||order.length!==names.length||new Set(order).size!==names.length||order.some(n=>!names.includes(n)))throw new Error('Measure types have changed. Try again.');
+  return [...order];
 }
