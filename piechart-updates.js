@@ -7,7 +7,7 @@ function safeToActivate(win,doc,clock=Date.now){
   const backdrop=doc.getElementById('entry-backdrop');
   if(backdrop&&!backdrop.hidden)return false;
   if(doc.getElementById('food-scanner')||doc.querySelector('.fdm-save-dialog[open],.activity-save-popup[open],.activity-step-dialog[open],.screen.history-view'))return false;
-  if(win.location.hash.startsWith('#piechart-scan-'))return false;
+  if(win.location.hash.startsWith('#piechart-scan-missing='))return false;
   try{
     const saved=JSON.parse(win.localStorage.getItem('piechartFoodScanHandoffV1')||'null');
     if(saved&&Number.isFinite(saved.created)&&clock()>=saved.created-60000&&clock()-saved.created<30*60*1000)return false;

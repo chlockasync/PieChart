@@ -249,9 +249,11 @@ with sync_playwright() as p:
         storage={} if pending is None else {key:json.dumps(pending)}
         fixture2='''<script>
         window.__scanStore=STORAGE;
-        window.__scanLocation={protocol:'https:',pathname:'/PieChart/index.html',search:'',hash:HASH,href:'https://chlockasync.github.io/PieChart/index.html'+HASH};
+        window.__clip=HASH.startsWith('PIECHART-SCAN-V1:')?HASH:'';window.__reads=0;window.__clipFail=false;
+        Object.defineProperty(navigator,'clipboard',{value:{async readText(){window.__reads++;if(window.__clipFail)throw Error('denied');return window.__clip;}},configurable:true});
+        document.hasFocus=()=>true;
+        window.__scanLocation={protocol:'https:',pathname:'/PieChart/index.html',search:'',hash:HASH.startsWith('#')?HASH:'',href:'https://chlockasync.github.io/PieChart/index.html'};
         window.__scanHistory={state:null,replaceState(state,title,url){window.__scanLocation.hash=new URL(url,window.__scanLocation.href).hash;}};
-        Object.defineProperty(window,'launchQueue',{value:{setConsumer(fn){window.__deliverLaunch=fn;}},configurable:true});
         window.__scanStorage={getItem:k=>Object.hasOwn(window.__scanStore,k)?window.__scanStore[k]:null,setItem:(k,v)=>{window.__scanStore[k]=String(v)},removeItem:k=>{delete window.__scanStore[k]}};
         PieChartDB.state.uid=UID;PieChartDB.state.mode=MODE;
         </script>'''.replace('STORAGE',json.dumps(storage)).replace('HASH',json.dumps(hash)).replace('UID',json.dumps(uid)).replace('MODE',json.dumps(mode))
@@ -270,9 +272,9 @@ with sync_playwright() as p:
         result={'request':saved['id'],'status':status,'basis':'mL','fields':{
             'energy':{'printed':'200','unit':'kcal','status':'confirmed'},'protein':{'printed':'4.5','unit':'g','status':'provisional'},
             'fat':{'printed':'2','unit':'g','status':'confirmed'},'carbohydrate':{'printed':'33','unit':'g','status':'confirmed'},'fibre':{'printed':None,'unit':'g','status':'not_found'}}}
-        result.update(changes);return '#piechart-scan-return='+quote(json.dumps(result),safe='')
+        result.update(changes);return 'PIECHART-SCAN-V1:'+json.dumps(result)
     def deliver(page,hash):
-        page.evaluate("hash=>{window.__scanLocation.hash=hash;window.dispatchEvent(new Event('hashchange'));}",hash)
+        page.evaluate("text=>{window.__clip=text;window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));}",hash)
     def field(page,name):return page.locator('#food-'+name)
     def gone(page):return page.evaluate('key=>!Object.hasOwn(window.__scanStore,key)',key)
     def open_library(page):
@@ -284,11 +286,8 @@ with sync_playwright() as p:
     field(page,'n-protein').dblclick();field(page,'n-protein').fill('3.1')
     page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')")
     saved=start_scan(page)
-    def launch(page,url):page.evaluate('targetURL=>window.__deliverLaunch({targetURL})',url)
-    base='https://chlockasync.github.io/PieChart/index.html'
-    launch(page,base);launch(page,'https://example.com/PieChart/index.html'+callback(saved));launch(page,base+callback(saved,request='wrong'))
-    assert field(page,'n-protein').input_value()=='3.1' and not gone(page)
-    launch(page,base+callback(saved))
+    assert page.evaluate('window.__reads')==0
+    deliver(page,callback(saved))
     assert field(page,'n-protein').input_value()=='4.5'
     assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
     assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup'
@@ -297,19 +296,19 @@ with sync_playwright() as p:
     assert page.locator('#food-whole-calories').inner_text()=='200' and page.locator('#food-np-status').inner_text()==''
     assert page.locator('.food-unit-input').evaluate_all("els=>els.every(el=>getComputedStyle(el).borderColor==='rgba(0, 0, 0, 0)' && getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')")
     assert gone(page) and not page.evaluate('window.__writes.library.length')
-    field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');launch(page,base+callback(saved));deliver(page,callback(saved));notify(page)
+    field(page,'n-protein').dblclick();field(page,'n-protein').fill('6.1');deliver(page,callback(saved));notify(page)
     assert field(page,'n-protein').input_value()=='6.1'
     assert page.locator('#food-scan-restore-values').count()==0 and page.locator('#food-photo-fallback').count()==0
     assert_clean(errors);page.close();print('PASS scanner live editor, silent result, uniform fields, duplicate and removed controls',flush=True)
     page,errors=scan_page();open_library(page);open_item(page)
     field(page,'n-protein').dblclick();field(page,'n-protein').fill('8.2');saved_cancel=start_scan(page)
     page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')")
-    launch(page,base+callback(saved_cancel,status='cancel'))
+    deliver(page,callback(saved_cancel,status='cancel'))
     assert field(page,'n-protein').input_value()=='8.2' and gone(page)
     assert page.evaluate("document.querySelector('#food-n-protein')===window.__originalProtein")
-    assert_clean(errors);page.close();print('PASS scanner launch-queue cancellation retains live editor',flush=True)
+    assert_clean(errors);page.close();print('PASS scanner clipboard cancellation retains live editor',flush=True)
     # Fresh page must wait for the same authorised account.
-    page,errors=scan_page(saved,'',mode='checking-membership');launch(page,base+callback(saved));assert page.locator('#food-review').count()==0 and not gone(page)
+    page,errors=scan_page(saved,callback(saved),mode='checking-membership');assert page.locator('#food-review').count()==0 and not gone(page)
     notify(page,'connected');assert page.locator('#food-review').is_visible()
     assert field(page,'name').input_value()=='Unsaved Rice' and page.locator('.measure-name').input_value()=='My Cup' and field(page,'n-protein').input_value()=='4.5'
     page.evaluate("window.__originalProtein=document.querySelector('#food-n-protein')");notify(page);page.evaluate("window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'))")
@@ -323,11 +322,17 @@ with sync_playwright() as p:
         assert field(page,'n-protein').input_value()=='3.1' and (message in page.locator('#food-np-status').inner_text() if message else page.locator('#food-np-status').inner_text()=='') and gone(page)
         assert_clean(errors);page.close()
     page,errors=scan_page(saved,callback(saved,request='wrong'),mode='checking-membership');notify(page,'connected')
-    assert page.locator('#food-review').count()==0 and not gone(page);deliver(page,callback(saved));assert field(page,'n-protein').input_value()=='4.5'
+    assert field(page,'n-protein').input_value()=='3.1' and gone(page);deliver(page,callback(saved));assert field(page,'n-protein').input_value()=='3.1'
     assert_clean(errors);page.close()
     page,errors=scan_page(saved,'',mode='checking-membership');notify(page,'connected');assert field(page,'n-protein').input_value()=='3.1'
     page.locator('#food-back').click();assert gone(page);deliver(page,callback(saved));assert page.locator('#food-review').is_hidden()
     assert_clean(errors);page.close();print('PASS scanner cancel, missing, invalid and abandoned return',flush=True)
+    page,errors=scan_page();open_library(page);open_item(page)
+    assert page.evaluate('window.__reads')==0
+    saved_denied=start_scan(page);page.evaluate('window.__clipFail=true');deliver(page,callback(saved_denied))
+    assert 'Clipboard access unavailable' in page.locator('#food-np-status').inner_text() and gone(page)
+    assert field(page,'n-protein').input_value()=='2.3'
+    assert_clean(errors);page.close();print('PASS scanner clipboard permission failure preserves existing form',flush=True)
     page,errors=scan_page();open_library(page)
     page.locator('#food-library-search').fill('Scanner Dish');page.locator('#food-make-dish').click();page.locator('#recipe-favourite').check()
     page.locator('#recipe-item-search').fill('Apple');page.locator('#recipe-pick-list .food-result').filter(has_text='Apple').first.click()

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.121</title>
+  <title>Jules Berne's Pie Chart — v0.1.122</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.121.
+/* Jules Berne's Pie Chart — single visual system, v0.1.122.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -672,17 +672,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.121"></script>
-<script src="au-afcd-r3.js?v=0.1.121"></script>
-<script src="usda-foundation-2026.js?v=0.1.121"></script>
+<script src="nz-concise-2021.js?v=0.1.122"></script>
+<script src="au-afcd-r3.js?v=0.1.122"></script>
+<script src="usda-foundation-2026.js?v=0.1.122"></script>
 
 
-<script src="activity-math.js?v=0.1.121"></script><script src="calorie-budget.js?v=0.1.121"></script>
-<script src="piechart-shared.js?v=0.1.121"></script>
-<script src="piechart-entry-flows.js?v=0.1.121"></script>
-<script src="piechart-fdm-flows.js?v=0.1.121"></script>
-<script src="piechart-chart-data.js?v=0.1.121"></script>
-<script>/* PieChart v0.1.121 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.122"></script><script src="calorie-budget.js?v=0.1.122"></script>
+<script src="piechart-shared.js?v=0.1.122"></script>
+<script src="piechart-entry-flows.js?v=0.1.122"></script>
+<script src="piechart-fdm-flows.js?v=0.1.122"></script>
+<script src="piechart-chart-data.js?v=0.1.122"></script>
+<script>/* PieChart v0.1.122 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2588,10 +2588,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // Session-bound Android scanner handoff; preserve unsaved Food Item details
   // locally, without sending label images or form contents to the companion.
   const FOOD_SCAN_HANDOFF_KEY='piechartFoodScanHandoffV1';
-  const FOOD_SCAN_RETURN_PREFIX='#piechart-scan-return=';
+  const FOOD_SCAN_CLIPBOARD_PREFIX='PIECHART-SCAN-V1:';
   const FOOD_SCAN_FALLBACK_PREFIX='#piechart-scan-missing=';
   const FOOD_SCAN_MAX_AGE=30*60*1000;
-  let liveFoodScanRequest=null,liveFoodScanEditor=null,scanHandoffRunning=false;
+  let liveFoodScanRequest=null,liveFoodScanEditor=null,scanHandoffRunning=false,scanWentAway=false;
   function foodScanOwner(){
     const state=window.PieChartDB?.state;
     if(!state)return null;
@@ -2602,9 +2602,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
   function clearFoodScanHandoff(){
     try{localStorage.removeItem(FOOD_SCAN_HANDOFF_KEY);}catch{}
-    if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))
+    if(location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))
       history.replaceState(history.state,'',location.pathname+location.search);
-    liveFoodScanRequest=null;liveFoodScanEditor=null;
+    liveFoodScanRequest=null;liveFoodScanEditor=null;scanWentAway=false;
   }
   function pendingFoodScan(){
     try {
@@ -2674,26 +2674,25 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(!owner){status.textContent='Wait for your account to finish loading before scanning.';return;}
     const id=crypto.randomUUID?.();
     if(!id){status.textContent='Secure scan session unavailable. Try again or enter values manually.';return;}
-    // Absolute same-app return address; no page content or form data in the launch URL.
-    const returnUrl=new URL('./index.html',location.href);
-    if(returnUrl.protocol!=='https:'){status.textContent='Companion launch requires HTTPS.';return;}
-    returnUrl.search='';returnUrl.hash='';
+    // Same-app missing-Companion fallback only; no return URL is sent to Android.
+    const fallbackUrl=new URL('./index.html',location.href);
+    if(fallbackUrl.protocol!=='https:'){status.textContent='Companion launch requires HTTPS.';return;}
+    fallbackUrl.search='';fallbackUrl.hash='';
     const draft={item:JSON.parse(JSON.stringify(item)),isLocal:!!isLocal,
       diaryDate:diaryDate||null,diaryKind,selectedDay:selectedDay||null,
       recipe,search,fibreEstimate,waterTouched,form:snapshotFoodScanForm(review)};
     const data={id,created:Date.now(),owner,draft};
     try {localStorage.setItem(FOOD_SCAN_HANDOFF_KEY,JSON.stringify(data));}
     catch {status.textContent='Cannot preserve this Food Item draft; scanner not opened.';return;}
-    liveFoodScanRequest=id;liveFoodScanEditor=review.dataset.scanEditor;
+    liveFoodScanRequest=id;liveFoodScanEditor=review.dataset.scanEditor;scanWentAway=false;
     status.classList.remove('is-error');
     status.textContent='Opening nutrition scanner…';
-    const absent=new URL(returnUrl.href);
+    const absent=new URL(fallbackUrl.href);
     absent.hash=FOOD_SCAN_FALLBACK_PREFIX.slice(1)+encodeURIComponent(id);
     // Chrome Android intent URI, invoked directly by the user's button tap.
     // Browser fallback uses this same PWA, never an unknown website.
     const intent='intent://scan?request='+encodeURIComponent(id)+
-      '&returnUrl='+encodeURIComponent(returnUrl.href)+
-      '#Intent;scheme=piechart-companion;package=nz.piechart.companion;'+
+       '#Intent;scheme=piechart-companion;package=nz.piechart.companion;'+
       'S.browser_fallback_url='+encodeURIComponent(absent.href)+';end';
     window.location.href=intent;
   }
@@ -2714,15 +2713,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     return true;
   }
-  function parseFoodScanReturn(hash,request){
-    if(!hash.startsWith(FOOD_SCAN_RETURN_PREFIX))return null;
+  function parseFoodScanClipboard(text,request){
+    if(typeof text!=='string'||!text.startsWith(FOOD_SCAN_CLIPBOARD_PREFIX)||text.length>3000)return null;
     let payload;
-    try{
-      const encoded=hash.slice(FOOD_SCAN_RETURN_PREFIX.length);
-      if(encoded.length>3000)return null;
-      payload=JSON.parse(decodeURIComponent(encoded));
-    }catch{return null;}
-    if(payload?.request!==request||!['test','complete','cancel'].includes(payload.status))return null;
+    try{payload=JSON.parse(text.slice(FOOD_SCAN_CLIPBOARD_PREFIX.length));}catch{return null;}
+    if(payload?.request!==request||!['complete','cancel'].includes(payload.status))return null;
     return payload.status==='cancel'||validFoodScanResult(payload)?payload:null;
   }
   function applyFoodScanResult(data){
@@ -2771,64 +2766,38 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const pending=pendingFoodScan();
     if(pending&&foodScanEditorIsCurrent(pending))clearFoodScanHandoff();
   }
-  // One handoff reconciler. Foreground and account notifications are only
-  // signals: never rebuild an editor until its owner is authorised and its
-  // request is validated. The active editor is identified by instance, not ID.
+  // Read only during an outstanding scan, after returning to the foreground.
   const startupScanRequest=pendingFoodScan()?.id||null;
-  function reconcileFoodScanHandoff(){
+  async function reconcileFoodScanHandoff(){
     if(document.hidden||scanHandoffRunning)return;
     const pending=pendingFoodScan();
-    if(!pending){
-      if(location.hash.startsWith(FOOD_SCAN_RETURN_PREFIX)||location.hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX))clearFoodScanHandoff();
-      return;
-    }
+    if(!pending)return;
     const owner=foodScanOwner(),state=window.PieChartDB?.state;
-    if(!owner){
-      if(state?.mode==='not-authorized')clearFoodScanHandoff();
-      return;
-    }
-    // Unbound drafts from earlier releases cannot be assigned to an account.
+    if(!owner){if(state?.mode==='not-authorized')clearFoodScanHandoff();return;}
     if(!pending.owner||pending.owner.uid!==owner.uid){clearFoodScanHandoff();return;}
-    const hash=location.hash;
-    const isResult=hash.startsWith(FOOD_SCAN_RETURN_PREFIX);
-    const isMissing=hash.startsWith(FOOD_SCAN_FALLBACK_PREFIX);
-    if(!isResult&&!isMissing&&liveFoodScanRequest!==pending.id&&startupScanRequest!==pending.id)return;
     const current=foodScanEditorIsCurrent(pending);
-    if(liveFoodScanRequest===pending.id&&!current){
-      // The user left the original editor. Never reopen it over a new operation.
-      clearFoodScanHandoff();return;
-    }
-    let payload=null;
-    if(isMissing){
-      try{if(decodeURIComponent(hash.slice(FOOD_SCAN_FALLBACK_PREFIX.length))!==pending.id)return;}catch{return;}
-    }else if(isResult){
-      payload=parseFoodScanReturn(hash,pending.id);
-      if(!payload)return;
-    }else if(current)return;
+    if(liveFoodScanRequest===pending.id&&!current){clearFoodScanHandoff();return;}
+    const missing=location.hash===FOOD_SCAN_FALLBACK_PREFIX+encodeURIComponent(pending.id);
+    if(!missing&&(!document.hasFocus()||(!scanWentAway&&startupScanRequest!==pending.id)))return;
     scanHandoffRunning=true;
     try{
+      let payload=null,readFailed=false;
+      if(!missing){
+        try{payload=parseFoodScanClipboard(await navigator.clipboard.readText(),pending.id);}
+        catch{readFailed=true;}
+      }
+      // Account, request, and editor may have changed while permission was pending.
+      if(pendingFoodScan()?.id!==pending.id||foodScanOwner()?.uid!==owner.uid)return;
+      if(current&&!foodScanEditorIsCurrent(pending)){clearFoodScanHandoff();return;}
       if(!current)restoreFoodScanEditor(pending.draft);
       const review=document.getElementById('food-review');
       if(!review||review.hidden||entryBackdrop.hidden)return;
-      liveFoodScanRequest=pending.id;liveFoodScanEditor=review.dataset.scanEditor;
       const status=review.querySelector('#food-np-status');
-      if(isMissing){
+      status.classList.remove('is-error');status.textContent='';
+      if(missing||readFailed){
         status.classList.add('is-error');
-        status.textContent='Companion did not open. Retry the scan or enter values manually.';
-      }else if(isResult&&payload.status==='test'){
-        // Obsolete dummy callbacks must never replace genuine nutrient values.
-        status.classList.add('is-error');
-        status.textContent='Test scan ignored. No values changed.';
-      }else if(isResult&&payload.status!=='cancel'){
-        if(!applyFoodScanResult(payload))return;
-      }else if(isResult){
-        status.classList.remove('is-error');
-        status.textContent='';
-      }else{
-        status.classList.add('is-error');
-        status.textContent='Your Food Item draft is restored, but no scanner results were received. You can retry the scan or continue editing; no readings were applied.';
-        return; // A delayed valid callback may still arrive for this editor.
-      }
+        status.textContent=missing?'Companion did not open. Retry the scan or enter values manually.':'Clipboard access unavailable. Allow clipboard access for PieChart, then retry the scan.';
+      }else if(payload?.status==='complete')applyFoodScanResult(payload);
       clearFoodScanHandoff();
     }catch(error){console.error('PieChart could not restore its Food Item draft:',error);}
     finally{scanHandoffRunning=false;}
@@ -3730,7 +3699,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!window.PIE_FIBRE_LOADING){
           const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
           window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.121';
+            const script=document.createElement('script');script.src='./'+file+'?v=0.1.122';
             script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
             document.head.append(script);
           }))).then(()=>{
@@ -5150,42 +5119,20 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   new ResizeObserver(draw).observe(host);
   portraitView.addEventListener('change',()=>requestAnimationFrame(draw));
   draw();
-  // Android may reopen the existing PWA, a different browser tab, or a new
-  // PWA instance. Reconcile a pending draft on every foreground transition.
-  let scanReconcileQueued=false;
   function handleFoodScanForeground(){
-    if(document.hidden||scanReconcileQueued)return;
-    scanReconcileQueued=true;
-    queueMicrotask(()=>{scanReconcileQueued=false;reconcileFoodScanHandoff();});
+    if(document.hidden){if(liveFoodScanRequest)scanWentAway=true;return;}
+    reconcileFoodScanHandoff();
   }
-  // A captured Android launch can deliver its URL to this very document,
-  // without navigating it. Feed only a matching scanner callback into the
-  // existing account-bound reconciler; ordinary launcher taps are no-ops.
-  if(typeof window.launchQueue?.setConsumer==='function'){
-    window.launchQueue.setConsumer(params=>{
-      let target,expected;
-      try{
-        target=new URL(params.targetURL);
-        expected=new URL('./index.html',location.href);
-        if(target.origin!==expected.origin||target.pathname!==expected.pathname||
-          target.search||target.username||target.password||!target.hash.startsWith(FOOD_SCAN_RETURN_PREFIX))return;
-      }catch{return;}
-      const pending=pendingFoodScan();
-      if(!pending||!parseFoodScanReturn(target.hash,pending.id))return;
-      // Replace only the fragment, without navigation. Retain it until the
-      // authorised account is ready, including across a genuine page restart.
-      history.replaceState(history.state,'',location.pathname+location.search+target.hash);
-      handleFoodScanForeground();
-    });
-  }
-  window.addEventListener('hashchange',handleFoodScanForeground);
+  window.addEventListener('blur',()=>{if(liveFoodScanRequest)scanWentAway=true;});
+  window.addEventListener('focus',handleFoodScanForeground);
+  window.addEventListener('hashchange',handleFoodScanForeground); // missing Companion only
   window.addEventListener('pageshow',handleFoodScanForeground);
   document.addEventListener('visibilitychange',handleFoodScanForeground);
   window.addEventListener('piechart-db-state',handleFoodScanForeground);
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.121" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.121"></script>
+<script src="piechart-updates.js?v=0.1.122" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.122"></script>
 </body>
 </html>

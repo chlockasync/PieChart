@@ -27,7 +27,7 @@ test('all existing operation guards prevent early activation',()=>{
     f=>f.doc.getElementById=id=>id==='entry-backdrop'?{hidden:false}:null,
     f=>f.doc.getElementById=id=>id==='food-scanner'?{}:null,
     f=>f.doc.querySelector=()=>({}),
-    f=>f.win.location.hash='#piechart-scan-return',
+    f=>f.win.location.hash='#piechart-scan-missing=request',
     f=>f.win.localStorage.getItem=()=>JSON.stringify({created:999999}),
     f=>f.win.localStorage.getItem=()=>{throw Error('blocked');},
     f=>delete f.win.PieChartDB,

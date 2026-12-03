@@ -47,7 +47,7 @@ Favourites are account-private under `users/{uid}/settings/favorites`; shared de
 
 ## Scanner
 
-The separate Android PieChart Companion v0.2.016 handles ML Kit per-100 nutrition scanning. PieChart preserves the unsaved Food Item draft for the app-to-app callback. See `PROJECT_SPEC.md` for current scanner requirements and remaining phone testing; there is no scanner change in this patch.
+The separate Android PieChart Companion v0.2.018 handles ML Kit per-100 nutrition scanning. PieChart preserves the unsaved Food Item draft and reads the request-bound clipboard result when it resumes. Deploy both matching releases before testing; allow clipboard access for the PieChart origin if requested. See `PROJECT_SPEC.md` for current scanner requirements and remaining phone testing.
 
 ## Food Library display and Food Item editing
 
