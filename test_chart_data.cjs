@@ -133,7 +133,7 @@ test('budget windows preserve inclusive boundaries and latest same-day weight',(
   const c=calls.find(c=>c.date===today);
   assert.equal(c.weightKg,67);
   assert.deepEqual(c.weightHistory.map(x=>x.weightKg),[69,68,67]);
-  assert.deepEqual(c.stepDays.map(x=>x.steps),[2000,3000]);
+  assert.deepEqual(c.stepDays.map(x=>x.steps),[1000,2000,3000]);
 });
 
 test('water and food changes preserve budget calculations, while weight changes invalidate dependent days',()=>{

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.124</title>
+  <title>Jules Berne's Pie Chart — v0.1.125</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.124.
+/* Jules Berne's Pie Chart — single visual system, v0.1.125.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -283,6 +283,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 
 .settings-links {gap:10px}
 .settings-links button {width:100%;text-align:left}
+.calorie-explanation {font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.calorie-explanation h3,.calorie-explanation p {margin:0}
+.calorie-explanation h3 {font-size:16px;margin-top:8px}
+.calorie-explanation table {border-collapse:collapse;width:100%;font-size:12px}
+.calorie-explanation th,.calorie-explanation td {padding:5px 3px;text-align:left;border-bottom:1px solid var(--muted)}
+.calorie-explanation summary {cursor:pointer;font-weight:600}
 .account-page {gap:10px}
 .account-page .entry-note {margin:0;overflow-wrap:anywhere}
 .account-actions {display:flex;flex-wrap:wrap;gap:8px}
@@ -674,12 +680,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.124"></script><script src="calorie-budget.js?v=0.1.124"></script>
-<script src="piechart-shared.js?v=0.1.124"></script>
-<script src="piechart-entry-flows.js?v=0.1.124"></script>
-<script src="piechart-fdm-flows.js?v=0.1.124"></script>
-<script src="piechart-chart-data.js?v=0.1.124"></script>
-<script>/* PieChart v0.1.124 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.125"></script><script src="calorie-budget.js?v=0.1.125"></script>
+<script src="piechart-shared.js?v=0.1.125"></script>
+<script src="piechart-entry-flows.js?v=0.1.125"></script>
+<script src="piechart-fdm-flows.js?v=0.1.125"></script>
+<script src="piechart-chart-data.js?v=0.1.125"></script>
+<script>/* PieChart v0.1.125 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -728,7 +734,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // The last fully-loaded home metrics remain on screen while Firebase restores
   // its separate private collections. Retain only readout text, never actual
   // private records, and never carry readings between accounts or calendar days.
-  const HOME_METRIC_CACHE_KEY='piechartHomeReadoutsV1';
+  const HOME_METRIC_CACHE_KEY='piechartHomeReadoutsV125';
   const HOME_METRIC_KEYS=['weight','steps','water','calories','protein','fibre','carbs','fats'];
   function readHomeMetricCache(){
     try{
@@ -741,7 +747,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   let lastHomeMetrics=readHomeMetricCache();
   // Derived graph values only. Firestore remains the sole persistent raw-record store.
   // Account identity is established by Firebase before any retained data is displayed.
-  const GRAPH_CACHE_PREFIX='piechartDerivedGraphV124:';
+  const GRAPH_CACHE_PREFIX='piechartDerivedGraphV125:';
   const GRAPH_CACHE_SCHEMA=1;
   // The signature covers every source influencing historical/chart calculations.
   // It is only a change detector, not a security mechanism; Firebase access
@@ -879,6 +885,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     validDay:(date,today)=>window.PieChartShared.validDay(date,today),
     augmentStepDays:(days,activities)=>window.PieChartActivityMath.augmentStepDays(days,activities),
     calculateBudget:params=>window.PieChartCalorieBudget?.calculate(params),
+    calibrate:params=>window.PieChartCalorieBudget.calibrationTimeline(params),
     getNutrientKeys:()=>nutrientKeys
   });
   const pendingGraphChanges={dates:new Set(),kinds:new Set(),all:false};
@@ -2038,7 +2045,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.124';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.125';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -5079,6 +5086,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       <button type="button" class="entry-affirm" id="settings-measure-types">Measure Types</button>
       <button type="button" class="entry-affirm" id="settings-configuration">Configuration</button>
       <button type="button" class="entry-affirm" id="settings-targets">Details & Targets</button>
+      <button type="button" class="entry-affirm" id="settings-calorie-budget">Calorie Budget Calculations</button>
       <button type="button" class="entry-affirm" id="settings-account">Account</button>
     </div>`);
     document.getElementById('settings-food-library').addEventListener('click',openFoodLibrary);
@@ -5086,7 +5094,24 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     document.getElementById('settings-measure-types').addEventListener('click',openMeasureTypesPage);
     document.getElementById('settings-configuration').addEventListener('click',openConfigurationPage);
     document.getElementById('settings-targets').addEventListener('click',openTargetsPage);
+    document.getElementById('settings-calorie-budget').addEventListener('click',openCalorieBudgetPage);
     document.getElementById('settings-account').addEventListener('click',openAccountPage);
+  }
+  function openCalorieBudgetPage(){
+    showEntry('Calorie Budget Calculations',`<div class="entry-form calorie-explanation">
+      <p>Your budget estimates how much energy you need to maintain your weight, then adjusts that estimate for your weight goal. It is a guide, not a measurement or a deadline.</p>
+      <h3>1. Baseline energy</h3><p>PieChart uses the 2023 National Academies adult energy requirement equations, using your age, sex, height, and most recent applicable weight. The baseline already includes resting metabolism, routine activity, and digestion.</p>
+      <h3>2. Walking and activity</h3><p>Today's expected steps are the average of your last 14 completed recorded step days (at least three required). If today's actual steps exceed the average, use the actual count. A completed day uses its actual recorded count; missing or sparse step history uses a conservative inactive-to-low-active energy range, increased as recorded activity warrants. There is no time-of-day forecast.</p>
+      <p>Only steps above 3,000 add walking energy: extra steps × 0.415 × height (metres) × weight (kg) × 0.0005 kcal. Recorded exercise adds its estimated net energy above rest. Duration-based estimates use (MET − 1) × weight (kg) × hours; distance/step-based activities use the relevant distance or pace estimate. Energy from steps already counted is deducted from overlapping exercise. No previous exercise is forecast.</p>
+      <h3>3. Learning your personal energy requirements</h3><p>Every three days, once there are 21 previous calendar days to assess, PieChart compares your recorded consumption and estimated expenditure with your weight trend. It uses a straight-line trend through the latest weight on each recorded day, with at least six weigh-ins spanning at least 14 days. At least 14 days must have usable food and expenditure data; food records are assumed complete, but missing days are excluded. Water-only days are not evidence of complete food intake.</p>
+      <p>Estimated actual expenditure = average intake − 7,700 × weight trend (kg/day). PieChart compares that with estimated expenditure on the same recorded food days, including its existing personal correction. It applies 40% of the difference, limited to 100 kcal/day per assessment. The correction is added to your baseline before adjusting for your goal. Insufficient evidence leaves it unchanged. Changing your goal does not reset it.</p>
+      <h3>4. Your weight goal</h3><p>Use the median of at least three weigh-ins in the previous 14 days (otherwise the latest). Within 0.25 kg of your target means maintenance; above means loss, below means gain.</p>
+      <table><thead><tr><th>Intensity</th><th>Loss</th><th>Gain</th></tr></thead><tbody><tr><td>Gentle</td><td>5–10% less</td><td>2–5% more</td></tr><tr><td>Moderate</td><td>10–15% less</td><td>5–8% more</td></tr><tr><td>Strong</td><td>15–20% less</td><td>8–11% more</td></tr></tbody></table>
+      <p>Maintenance uses ±2.5%. Apply these percentages to the personalised maintenance range and round the bounds outwards to the nearest 25 kcal. The percentage consumed is relative to the midpoint of your displayed budget.</p>
+      <h3>5. History and safeguards</h3><p>Historical budgets use actual recorded activity and the calibration applicable to that date; later corrections to records can change subsequent estimates. Imported Noom budgets and missing Noom budgets are preserved, and the Noom import period is excluded from calibration evidence.</p>
+      <p>Automatic budgets require sufficient details and age 19–110. Loss budgets are withheld if current or target BMI is below 18.5; maintenance is withheld below BMI 18.5. Any range with an unrounded lower bound below 1,200 kcal/day is withheld. These safeguards do not establish individual nutritional suitability. Pregnancy, breastfeeding, and medical needs are not assessed. Weight trends and 7,700 kcal/kg are approximations, so calibration is gradual rather than exact.</p>
+      <details><summary>Energy equation coefficients</summary><p>Energy = constant + age coefficient × years + height coefficient × cm + weight coefficient × kg.</p><table><thead><tr><th>Equation</th><th>Constant</th><th>Age</th><th>Height</th><th>Weight</th></tr></thead><tbody><tr><td>Male inactive</td><td>753.07</td><td>−10.83</td><td>6.50</td><td>14.10</td></tr><tr><td>Female inactive</td><td>584.90</td><td>−7.01</td><td>5.72</td><td>11.71</td></tr><tr><td>Male low-active</td><td>581.47</td><td>−10.83</td><td>8.30</td><td>14.94</td></tr><tr><td>Female low-active</td><td>575.77</td><td>−7.01</td><td>6.60</td><td>12.14</td></tr></tbody></table></details>
+    </div>`);
   }
   function openConfigurationPage(){
     const db=window.PieChartDB;
@@ -5252,7 +5277,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.124" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.124"></script>
+<script src="piechart-updates.js?v=0.1.125" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.125"></script>
 </body>
 </html>

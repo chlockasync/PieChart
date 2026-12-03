@@ -45,12 +45,12 @@ function collectSteps(rows,date){
  const d=dateValue(date),found=new Map();
  for(const row of Array.isArray(rows)?rows:[]){
   const t=dateValue(row?.date);
-  if(!finite(t)||t>d||t<d-21*DAY||!Number.isInteger(row.steps)||row.steps<0||row.steps>100000)continue;
+  if(!finite(t)||t>d||!Number.isInteger(row.steps)||row.steps<0||row.steps>100000)continue;
   found.set(row.date,{date:row.date,steps:row.steps,complete:row.complete===true});
  }
  const recent=[...found.values()].filter(s=>s.date<date&&s.complete).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14);
  const sorted=recent.map(s=>s.steps).sort((a,b)=>a-b);
- return {today:found.get(date)||null,count:sorted.length,p20:quantile(sorted,.2),median:quantile(sorted,.5),p80:quantile(sorted,.8)};
+ return {today:found.get(date)||null,count:sorted.length,average:sorted.length?sorted.reduce((a,b)=>a+b,0)/sorted.length:null};
 }
 function walkingNetKcal(steps,weightKg,heightCm){
  if(!finite(steps)||!finite(weightKg)||!finite(heightCm))return 0;
@@ -97,9 +97,9 @@ function trendWeight(rows,date){
 }
 function calculate(input){
  const {date,dateOfBirth,heightCm,sex,weightKg,goalWeightKg,goalIntensity='moderate',
-   stepDays=[],activities=[],weightHistory=[],dayProgress=1,allowStepProjection=false}=input||{};
+   stepDays=[],activities=[],weightHistory=[],allowStepProjection=false,calibration=0,maintenanceOnly=false}=input||{};
  if(!finite(dateValue(date)))return {reason:'details'};
- if(!finite(goalWeightKg)||goalWeightKg<20||goalWeightKg>400)return {reason:'goal'};
+ if(!maintenanceOnly&&(!finite(goalWeightKg)||goalWeightKg<20||goalWeightKg>400))return {reason:'goal'};
  if(!finite(weightKg)||weightKg<20||weightKg>400)return {reason:'weight'};
  const age=ageOn(dateOfBirth,date);
  if(age===null||!finite(heightCm)||heightCm<80||heightCm>250||!CO[sex])return {reason:'details'};
@@ -109,13 +109,12 @@ function calculate(input){
  const measuredTrend=trendWeight(weightHistory,date);
  const difference=goalWeightKg-(measuredTrend??weightKg);
  const direction=Math.abs(difference)<=.25?'maintain':difference>0?'gain':'lose';
- if((direction==='lose'&&(bmi<18.5||goalBmi<18.5))||
-    (direction==='maintain'&&bmi<18.5))return {reason:'underweight'};
+ if(!maintenanceOnly&&((direction==='lose'&&(bmi<18.5||goalBmi<18.5))||
+    (direction==='maintain'&&bmi<18.5)))return {reason:'underweight'};
  const base={age,heightCm,weightKg,sex};
  const inactive=eer(base,'inactive'),lowActive=eer(base,'lowActive');
  if(!finite(inactive)||!finite(lowActive)||inactive<500)return {reason:'details'};
  const recent=collectSteps(stepDays,date),current=recent.today;
- const frac=clamp(finite(dayProgress)?dayProgress:1,0,1);
  let stepsMid,stepsLo,stepsHi,activityCoverage='unknown',activityBasis;
  // Only today may project unobserved steps using earlier completed days.
  // Historical days use their own recorded steps (including partial totals),
@@ -127,19 +126,13 @@ function calculate(input){
    ?'Completed step count for this day; other activity may be unrecorded.'
    :'Recorded steps for this historical day only; no unrecorded steps projected.';
  }else if(allowStepProjection&&recent.count>=3){
-  const seen=current?.steps??0,left=current?1-frac:1;
-  stepsMid=seen+recent.median*left;
-  stepsLo=seen+recent.p20*left;
-  stepsHi=seen+recent.p80*left;
+  stepsMid=stepsLo=stepsHi=Math.max(current?.steps??0,recent.average);
   activityCoverage=current?'partial':'history-only';
-  activityBasis='Recorded steps plus previous 21 days of completed step counts for the unrecorded portion.';
+  activityBasis='Average of up to 14 previous completed step days, or actual steps if higher.';
  }else if(allowStepProjection&&current){
-  const left=1-frac;
-  stepsMid=current.steps+REFERENCE_STEPS*left;
-  stepsLo=current.steps;
-  stepsHi=current.steps+8000*left;
+  stepsMid=stepsLo=stepsHi=current.steps;
   activityCoverage='partial-sparse-history';
-  activityBasis='Recorded steps; very little completed-day activity history.';
+  activityBasis='Recorded steps with inactive-to-low-active uncertainty.';
  }else{
   // Unknown activity is represented as a wide INACTIVE-to-LOW-ACTIVE EER
   // envelope, not an invented step reading or a claim of daily activity.
@@ -153,10 +146,12 @@ function calculate(input){
  const exercise=exerciseExtra(activities,date,weightKg,walkMid,perStep);
  const exerciseLo=exerciseExtra(activities,date,weightKg,walk(stepsLo),perStep);
  const exerciseHi=exerciseExtra(activities,date,weightKg,walk(stepsHi),perStep);
- const maintainCentre=inactive+walkMid+exercise.kcal;
- const maintainLow=inactive+walk(stepsLo)+exerciseLo.kcal;
- const maintainHigh=inactive+walk(stepsHi)+exerciseHi.kcal+
-    (activityCoverage==='unknown'?Math.max(0,lowActive-inactive):0);
+ const correction=finite(calibration)?calibration:0;
+ const maintainCentre=inactive+walkMid+exercise.kcal+correction;
+ const maintainLow=inactive+walk(stepsLo)+exerciseLo.kcal+correction;
+ const maintainHigh=Math.max(maintainLow,inactive+walk(stepsHi)+exerciseHi.kcal+correction,
+    ['unknown','partial-sparse-history'].includes(activityCoverage)?lowActive+exerciseHi.kcal+correction:maintainLow);
+ if(maintenanceOnly)return {maintenance:maintainCentre};
  const bands=RATE[direction],rates=bands[goalIntensity]||bands.moderate;
  let low,high,preferred;
  if(direction==='lose'){
@@ -181,9 +176,43 @@ function calculate(input){
    stepsEstimated:(current||(allowStepProjection&&recent.count>=3))?Math.round(stepsMid):null,
    stepExtraKcal:Math.round(walkMid),exerciseExtraKcal:Math.round(exercise.kcal),
    direction,intensity:goalIntensity,age,trendWeight:measuredTrend,
-   source:'NASEM-2023-EER',calibrationApplied:false,guardLimited:false,
+   source:'NASEM-2023-EER',calibrationApplied:correction!==0,calibration:correction,guardLimited:false,
    assumptions:{referenceSteps:REFERENCE_STEPS,rateBand:rates,roundingKcal:ROUND}};
 }
-root.PieChartCalorieBudget={calculate,ageOn,eer,walkingNetKcal,exerciseNetKcal,collectSteps};
+// Deterministic replay: one assessment per three calendar days, based solely
+// on earlier ordinary PieChart records. No imported or future evidence.
+function calibrationTimeline({start,end,food,weights,maintenance,previous=null,changedFrom=null}){
+ const result=new Map();let correction=0;
+ if(!start)return result;
+ const startMs=dateValue(start),endMs=dateValue(end);
+ for(let t=startMs;t<=endMs;t+=DAY){
+  const date=new Date(t).toISOString().slice(0,10);
+  const elapsed=Math.round((t-startMs)/DAY);
+  // Earlier assessments cannot depend on an edited record on or after this date.
+  if(changedFrom&&date<=changedFrom&&previous?.has(date)){
+   correction=previous.get(date);result.set(date,correction);continue;
+  }
+  if(elapsed>=21&&elapsed%3===0){
+   const points=[],pairs=[];
+   for(let j=21;j>=1;j--){
+    const d=new Date(t-j*DAY).toISOString().slice(0,10);
+    const w=weights.get(d),f=food.get(d);
+    if(finite(w))points.push([21-j,w]);
+    if(finite(f)){const m=maintenance(d);if(finite(m))pairs.push(f-m);}
+   }
+   // Require broad coverage, but never substitute zero for a missing day.
+   if(points.length>=6&&points.at(-1)[0]-points[0][0]>=14&&pairs.length>=14){
+    const x=points.reduce((a,p)=>a+p[0],0)/points.length;
+    const y=points.reduce((a,p)=>a+p[1],0)/points.length;
+    const slope=points.reduce((a,p)=>a+(p[0]-x)*(p[1]-y),0)/points.reduce((a,p)=>a+(p[0]-x)**2,0);
+    const inferred=pairs.reduce((a,p)=>a+p,0)/pairs.length-7700*slope;
+    correction+=clamp(.4*(inferred-correction),-100,100);
+   }
+  }
+  result.set(date,correction);
+ }
+ return result;
+}
+root.PieChartCalorieBudget={calculate,calibrationTimeline,ageOn,eer,walkingNetKcal,exerciseNetKcal,collectSteps};
 if(typeof module==='object'&&module.exports)module.exports=root.PieChartCalorieBudget;
 })(typeof window==='object'?window:globalThis);

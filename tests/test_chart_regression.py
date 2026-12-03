@@ -1,4 +1,4 @@
-"""Frozen, signed-in chart regression against unchanged v0.1.108 graph results.
+"""Frozen, signed-in chart regression for v0.1.125 graph results.
 Uses a deterministic clock, simulated Firebase, and Chromium. This protects
 Noom gaps, independently imported fields, chart rendering, and incremental
 source updates; it does not test live Firestore or phone display hardware.
@@ -108,6 +108,21 @@ with sync_playwright() as p:
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.set_content(html.replace('<head>', '<head><script>'+fixed_clock+'</script>', 1),wait_until='domcontentloaded')
     observations=run(page)
+    # The explanatory screen is available without a write, and Back returns
+    # to the existing Settings screen, then to the chart.
+    page.get_by_role('button',name='Settings',exact=True).click()
+    page.get_by_role('button',name='Calorie Budget Calculations',exact=True).click()
+    explanation=page.locator('.calorie-explanation')
+    assert explanation.is_visible()
+    for text in ['14 completed recorded step days','21 previous calendar days','7,700','40%','100 kcal/day','1,200 kcal/day']:
+        assert text in explanation.inner_text(),text
+    explanation.locator('summary').click()
+    assert '753.07' in explanation.inner_text()
+    page.locator('#entry-close').click()
+    assert page.get_by_role('button',name='Calorie Budget Calculations',exact=True).is_visible()
+    page.locator('#entry-close').click()
+    assert page.locator('#entry-backdrop').is_hidden()
+    print('PASS Settings → Calorie Budget Calculations → Back → Settings → Back')
     assert errors==[],errors
     fixture_path=root/'tests'/'fixtures'/'chart_v107_golden.json'
     if '--write-golden' in sys.argv:
@@ -117,5 +132,5 @@ with sync_playwright() as p:
     else:
         expected=json.loads(fixture_path.read_text())
         assert observations==expected, '\n'.join(f"{a['label']}: {a['svg_sha256']} expected {b['svg_sha256']}" for a,b in zip(observations,expected) if a!=b)
-        print('PASS: Exact chart SVG and readings match v0.1.108 across',len(observations),'states')
+        print('PASS: Exact chart SVG and readings match v0.1.125 across',len(observations),'states')
     browser.close()

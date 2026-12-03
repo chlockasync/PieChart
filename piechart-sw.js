@@ -1,27 +1,27 @@
 /* Generated release inventory: regenerate with python tools/build_release.py VERSION. */
 // BEGIN RELEASE INVENTORY
-const RELEASE="0.1.124";
+const RELEASE="0.1.125";
 const ASSETS={
-  "index.html": "sha256-pxCsHdrXiBsMgO+fJ+IwUMvTI/ZjXRw0H9nxW0In5co=",
+  "index.html": "sha256-R+A6AbG3vITZORkUAjM2ljXa83Pdy4UUCDgDyhsqBpc=",
   "manifest.webmanifest": "sha256-gEeRj2MZWByK2HRMQlvALWV3oy+ixDxm72nmzc8oEBg=",
   "icon-192.png": "sha256-w/4sXBfMn6HmExRJQ4jhCjfXCPukXJKvJwbGfEjp8sw=",
   "icon-512.png": "sha256-Qf/Vx8mrqg1YFEV0eKC5mDWznCxGWqfaGpItnXNO6Os=",
-  "activity-math.js?v=0.1.124": "sha256-KfIxIta93dvRZmsIwifa+33Y36dEUmUgYEXZ8THKofo=",
-  "calorie-budget.js?v=0.1.124": "sha256-zc1xsSwYy6CbzuOiqnkIRQ5Fk7gYrFZmkHGb2rsdiuQ=",
-  "piechart-shared.js?v=0.1.124": "sha256-nCkkgTFDGd5mOHbhcYi4YrcRS+T1e/s1qu9693zDS2c=",
-  "piechart-entry-flows.js?v=0.1.124": "sha256-Kk4YZSmFnhIlIFkCp9uUk/AnNcGfuFx9TQ4glBv4pBw=",
-  "piechart-fdm-flows.js?v=0.1.124": "sha256-5lZyaOZUJ0jfI51/TfaIFOSV7KnoPYxHh7Cghy4yA9Y=",
-  "piechart-chart-data.js?v=0.1.124": "sha256-OTbsiaHl0DNL7j1hJEXAZs9GOmwcl0wW/VYkxkbYu+w=",
-  "piechart-updates.js?v=0.1.124": "sha256-gWBsjgNgsJi3LZyZIYqGJiuKZRL/QEmB1NwyK/JYcAE=",
-  "piechart-db.js?v=0.1.124": "sha256-WiP/4prrVh63wwu9Yi/vjpXL+2Y1NIMrqtZtYUA/HRo=",
-  "firebase-config.js?v=0.1.124": "sha256-IsXhHLMkdYUYl8cPOQZX+kfsTorx00s1I18d0H7QQP0=",
-  "piechart-db-sync.mjs?v=0.1.124": "sha256-3Og+R/2mDyAvmPP8MRIzjawAQ6Ga4h8orfRrrfxkc8I=",
-  "nz-concise-2021.js?v=0.1.124": "sha256-DJ3mKUyWvbO2bI/Vh+IVFM1/wK1e/atQRwDfNKVLnGE=",
-  "au-afcd-r3.js?v=0.1.124": "sha256-wTvflDTMWEGggZuwKbQ4lMG2LTzIZzgrTNiKd151IyY=",
-  "usda-foundation-2026.js?v=0.1.124": "sha256-HXU3C/ZNIMTIXKRu6sQNGP/mjkI7UGBNXjlXcDNW9FU=",
-  "nz-foodfiles-2024-fibre.js?v=0.1.124": "sha256-sY/28cUdagc8VPiaqgy9vyUwko/EPGmR2zQX1bM0Xmk=",
-  "afcd-food-groups-r3.js?v=0.1.124": "sha256-qxH0d5DSBEoDIfQxK1fbvZEKnF+wtrv7pL57HUp36Dg=",
-  "fibre-groups.js?v=0.1.124": "sha256-RKygLVbj0nGT9meN43lmbIwYGvRAqzH8WjPokgqQFIg="
+  "activity-math.js?v=0.1.125": "sha256-KfIxIta93dvRZmsIwifa+33Y36dEUmUgYEXZ8THKofo=",
+  "calorie-budget.js?v=0.1.125": "sha256-Or/m0N+kxF0y2ei6eu2BKwYd50jNcUwOvXpb70mt+SE=",
+  "piechart-shared.js?v=0.1.125": "sha256-nCkkgTFDGd5mOHbhcYi4YrcRS+T1e/s1qu9693zDS2c=",
+  "piechart-entry-flows.js?v=0.1.125": "sha256-Kk4YZSmFnhIlIFkCp9uUk/AnNcGfuFx9TQ4glBv4pBw=",
+  "piechart-fdm-flows.js?v=0.1.125": "sha256-5lZyaOZUJ0jfI51/TfaIFOSV7KnoPYxHh7Cghy4yA9Y=",
+  "piechart-chart-data.js?v=0.1.125": "sha256-EWoFqHu+jjiQoog8/XadtrM+1H+UDrtINZ/epp+Zo9I=",
+  "piechart-updates.js?v=0.1.125": "sha256-gWBsjgNgsJi3LZyZIYqGJiuKZRL/QEmB1NwyK/JYcAE=",
+  "piechart-db.js?v=0.1.125": "sha256-AJzekZp4sLjqi4XuqG+5upOKtvZOyXTbvwnLWakhXT0=",
+  "firebase-config.js?v=0.1.125": "sha256-IsXhHLMkdYUYl8cPOQZX+kfsTorx00s1I18d0H7QQP0=",
+  "piechart-db-sync.mjs?v=0.1.125": "sha256-3Og+R/2mDyAvmPP8MRIzjawAQ6Ga4h8orfRrrfxkc8I=",
+  "nz-concise-2021.js?v=0.1.125": "sha256-DJ3mKUyWvbO2bI/Vh+IVFM1/wK1e/atQRwDfNKVLnGE=",
+  "au-afcd-r3.js?v=0.1.125": "sha256-wTvflDTMWEGggZuwKbQ4lMG2LTzIZzgrTNiKd151IyY=",
+  "usda-foundation-2026.js?v=0.1.125": "sha256-HXU3C/ZNIMTIXKRu6sQNGP/mjkI7UGBNXjlXcDNW9FU=",
+  "nz-foodfiles-2024-fibre.js?v=0.1.125": "sha256-sY/28cUdagc8VPiaqgy9vyUwko/EPGmR2zQX1bM0Xmk=",
+  "afcd-food-groups-r3.js?v=0.1.125": "sha256-qxH0d5DSBEoDIfQxK1fbvZEKnF+wtrv7pL57HUp36Dg=",
+  "fibre-groups.js?v=0.1.125": "sha256-RKygLVbj0nGT9meN43lmbIwYGvRAqzH8WjPokgqQFIg="
 };
 // END RELEASE INVENTORY
 const scope=self.registration.scope;

@@ -13,12 +13,12 @@ function dateBound(rows,date,inclusive){
   while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].date<date||(inclusive&&rows[mid].date===date))lo=mid+1;else hi=mid;}
   return lo;
 }
-function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrientKeys}){
+function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate,getNutrientKeys}){
   if(typeof validDay!=='function'||typeof augmentStepDays!=='function'||
      typeof getNutrientKeys!=='function')throw new Error('Missing timeline model dependency.');
-  let lastNoomRange='',historySourceCache=null;
+  let lastNoomRange='',historySourceCache=null,calibrationByDate=new Map(),calibrationStart=null;
   return Object.freeze({
-    reset(){lastNoomRange='';historySourceCache=null;},
+    reset(){lastNoomRange='';historySourceCache=null;calibrationByDate=new Map();calibrationStart=null;},
     rebuild({state={},today,all=true,dates=new Set(),kinds=new Set(),rows=[],weighed=[],
       previousVisibleStart=null,previousVisibleEnd=null,hydrate=false}){
       let DATA=rows;
@@ -124,14 +124,45 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
       // per-document deltas but reuse the already-calculated daily rows. This
       // avoids rerunning years of budget calculations merely to reattach data.
       if(hydrate&&DATA.length===numberOfDays&&DATA[0]?.date===new Date(first).toISOString().slice(0,10)){
+        calibrationByDate=new Map(DATA.map(row=>[row.date,row.calibration??0]));
         weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
         return {rows:DATA,weighed,all:false,redrawNeeded:false,dates:new Set()};
       }
+      // Today's forecast uses the previous 14 recorded completed days, even
+      // when those days are separated by gaps. Historical records never forecast.
+      const updateTodayForStepHistory=kinds.has('dailyTotals')||kinds.has('exerciseEntries');
+      if(updateTodayForStepHistory)dates.add(today);
+      const paramsFor=date=>{
+        const weightEnd=dateBound(weightEvents,date,true);
+        const weightCutoff=new Date(dayUTC(date)-14*MS_DAY).toISOString().slice(0,10);
+        const end=dateBound(augmentedStepDays,date,true);
+        const stepWindow=date===today?augmentedStepDays.slice(0,end):augmentedStepDays.slice(dateBound(augmentedStepDays,date,false),end);
+        return {date,dateOfBirth:details.dateOfBirth,heightCm:details.heightCm,sex:details.sex,
+          weightKg:weightEnd?weightEvents[weightEnd-1].kg:null,goalWeightKg:goals.weight,
+          goalIntensity:goals.goalIntensity||'moderate',weightHistory:weightEvents.slice(dateBound(weightEvents,weightCutoff,false),weightEnd).map(e=>({date:e.date,weightKg:e.kg})),
+          stepDays:stepWindow,activities:activityEventsByDate.get(date)||[],allowStepProjection:date===today};
+      };
+      const calibrationChanges=new Set();
+      // Reconstruct the same account-private calibration from the same source
+      // history on every device. No new Firestore documents or writes.
+      if(calibrate&&state.targetsLoaded&&(all||!cache||[...kinds].some(k=>['weightEntries','foodEntries','dailyTotals','exerciseEntries','targets'].includes(k))&&[...dates].some(d=>d<today))){
+        const foodEvidence=new Set(foodEvents.filter(e=>Number.isFinite(e.nutrition.calories)&&(e.nutrition.calories>0||(String(e.name||'').trim().toLowerCase()!=='water'&&e.source!=='water-shortcut'))).map(e=>e.date));
+        const food=new Map([...foodByDate].filter(([date,v])=>!inNoomPeriod(date)&&foodEvidence.has(date)&&Number.isFinite(v.calories)).map(([date,v])=>[date,v.calories]));
+        const weights=new Map([...weightsByDate].filter(([date])=>!inNoomPeriod(date)));
+        const start=[...food.keys()].sort()[0];
+        const maintenanceCache=new Map();
+        const changedFrom=!all&&calibrationStart===start?[...dates].filter(d=>d<today).sort()[0]:null;
+        const next=calibrate({start,end:today,food,weights,previous:calibrationByDate,changedFrom,maintenance:date=>{
+          if(inNoomPeriod(date))return null;
+          if(!maintenanceCache.has(date))maintenanceCache.set(date,calculateBudget({...paramsFor(date),allowStepProjection:false,maintenanceOnly:true})?.maintenance);
+          return maintenanceCache.get(date);
+        }});
+        for(const row of DATA)if((next.get(row.date)??0)!==(calibrationByDate.get(row.date)??0))calibrationChanges.add(row.date);
+        calibrationByDate=next;calibrationStart=start;
+        for(const date of calibrationChanges)dates.add(date);
+      }
       const weightChangeDates=kinds.has('weightEntries')?[...dates].sort():[];
       const weightsChangedFrom=weightChangeDates[0]||null;
-      const updateTodayForStepHistory=(kinds.has('dailyTotals')||kinds.has('exerciseEntries'))&&[...dates].some(date=>
-        dayUTC(today)-dayUTC(date)<=21*86400000&&date<=today);
-      if(updateTodayForStepHistory)dates.add(today);
       const redrawNeeded=all||weightsChangedFrom!==null||
         [...dates].some(date=>previousVisibleStart&&date>=previousVisibleStart&&date<=previousVisibleEnd);
       if(all)DATA=Array.from({length:numberOfDays},(_,i)=>({
@@ -142,7 +173,6 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         ...(weightsChangedFrom?DATA.filter(row=>row.date>=weightsChangedFrom).map(row=>row.date):[])
       ])].filter(date=>date>=DATA[0]?.date&&date<=today).map(date=>
         Math.round((dayUTC(date)-first)/86400000)).filter(i=>i>=0&&i<DATA.length).sort((a,b)=>a-b);
-      const dayProgress=(new Date().getHours()*60+new Date().getMinutes())/1440;
       for(const i of changedIndices){
         const date=DATA[i].date;
         // Look backwards only for the applicable weight and bounded model
@@ -172,30 +202,17 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         // Noom's own historic calorie budgets are authoritative. Missing values
         // remain unknown on Noom days; estimates are only for ordinary app days.
         const isArchiveDay=inNoomPeriod(date);
-        // Water, food, and other non-budget updates must not rerun the
-        // historical weight/energy model. Its previous result is already
+        // Water and food changes that leave calibration unchanged must not
+        // rerun the historical weight/energy model. Its previous result is already
         // retained in this daily row. All actual budget dependencies still
         // invalidate the estimate, including historical weight changes.
         const prior=DATA[i];
         const reuseBudget=!all&&!!prior&&prior.date===date&&
           !kinds.has('weightEntries')&&!kinds.has('exerciseEntries')&&
-          !kinds.has('dailyTotals')&&!kinds.has('targets');
+          !kinds.has('dailyTotals')&&!kinds.has('targets')&&!calibrationChanges.has(date);
         let estimate;
         if(!reuseBudget&&!isArchiveDay&&state.targetsLoaded&&calculateBudget){
-          const weightEnd=dateBound(weightEvents,date,true);
-          const weightCutoff=new Date(dayUTC(date)-14*86400000).toISOString().slice(0,10);
-          const stepCutoff=new Date(dayUTC(date)-21*86400000).toISOString().slice(0,10);
-          const privateWeightWindow=weightEvents.slice(dateBound(weightEvents,weightCutoff,false),weightEnd)
-            .map(e=>({date:e.date,weightKg:e.kg}));
-          const stepWindow=augmentedStepDays.slice(dateBound(augmentedStepDays,stepCutoff,false),dateBound(augmentedStepDays,date,true));
-          estimate=calculateBudget({
-            date,dateOfBirth:details.dateOfBirth,heightCm:details.heightCm,sex:details.sex,
-            weightKg:weightEnd?weightEvents[weightEnd-1].kg:null,goalWeightKg:goals.weight,
-            goalIntensity:goals.goalIntensity||'moderate',weightHistory:privateWeightWindow,
-            stepDays:stepWindow,activities:activityEventsByDate.get(date)||[],
-            allowStepProjection:date===today,
-            dayProgress:date===today?dayProgress:1
-          });
+          estimate=calculateBudget({...paramsFor(date),calibration:calibrationByDate.get(date)??0});
         }
         const activity=activityByDate.get(date);
         const additional=additionalStepsByDate.get(date);
@@ -220,6 +237,7 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
           carbs:nutritionTotal('carbs',10000),
           fats:nutritionTotal('fats',10000),
           incompleteNutrients,
+          calibration:isArchiveDay?0:calibrationByDate.get(date)??0,
           budgetLow,budgetHigh,
           budget:Number.isFinite(budgetLow)&&Number.isFinite(budgetHigh)?(budgetLow+budgetHigh)/2:null,
           budgetSource:isArchiveDay?'noom':'calculated',
