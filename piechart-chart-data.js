@@ -20,7 +20,7 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
   return Object.freeze({
     reset(){lastNoomRange='';historySourceCache=null;},
     rebuild({state={},today,all=true,dates=new Set(),kinds=new Set(),rows=[],weighed=[],
-      previousVisibleStart=null,previousVisibleEnd=null}){
+      previousVisibleStart=null,previousVisibleEnd=null,hydrate=false}){
       let DATA=rows;
       const nutrientKeys=getNutrientKeys();
       const validDate=date=>validDay(date,today);
@@ -46,19 +46,27 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
       const foodEvents=changed('foodEntries')?(state.foodEntries||[]).filter(e=>validDate(e.date)&&e.nutrition&&typeof e.nutrition==='object'):cache.foodEvents;
       const weightsByDate=changed('weightEntries')?new Map(weightEvents.map(e=>[e.date,e.kg])):cache.weightsByDate;
       const waterChanged=changed('waterEntries')||changed('foodEntries');
-      const waterByDate=waterChanged?new Map():cache.waterByDate;
+      const touched=all||!cache?null:dates;
+      // Keep historical daily aggregations for dates not touched by this
+      // document delta. Moved/deleted records supply their old and new dates.
+      const waterByDate=waterChanged?(touched?new Map(cache.waterByDate):new Map()):cache.waterByDate;
       if(waterChanged){
-        for(const e of (state.waters||[]).filter(e=>validDate(e.date)&&Number.isFinite(e.ml)&&e.ml>0))
+        if(touched)for(const date of touched)waterByDate.delete(date);
+        for(const e of (state.waters||[]))if(validDate(e.date)&&(!touched||touched.has(e.date))&&Number.isFinite(e.ml)&&e.ml>0)
           waterByDate.set(e.date,(waterByDate.get(e.date)||0)+e.ml);
-        for(const e of foodEvents)if(Number.isFinite(e.waterMl)&&e.waterMl>0)
+        for(const e of foodEvents)if((!touched||touched.has(e.date))&&Number.isFinite(e.waterMl)&&e.waterMl>0)
           waterByDate.set(e.date,(waterByDate.get(e.date)||0)+e.waterMl);
       }
-      const foodByDate=changed('foodEntries')?new Map():cache.foodByDate;
-      if(changed('foodEntries'))for(const e of foodEvents){
-        if(!foodByDate.has(e.date))foodByDate.set(e.date,{});
-        const totals=foodByDate.get(e.date);
-        for(const key of nutrientKeys)if(validMeasurement(e.nutrition?.[key],1000000))
-          totals[key]=(totals[key]||0)+e.nutrition[key];
+      const foodByDate=changed('foodEntries')?(touched?new Map(cache.foodByDate):new Map()):cache.foodByDate;
+      if(changed('foodEntries')){
+        if(touched)for(const date of touched)foodByDate.delete(date);
+        for(const e of foodEvents){
+          if(touched&&!touched.has(e.date))continue;
+          if(!foodByDate.has(e.date))foodByDate.set(e.date,{});
+          const totals=foodByDate.get(e.date);
+          for(const key of nutrientKeys)if(validMeasurement(e.nutrition?.[key],1000000))
+            totals[key]=(totals[key]||0)+e.nutrition[key];
+        }
       }
       // Health Connect takes precedence over imported Noom steps for the same
       // date. Source records are not merged or rewritten in Firestore.
@@ -112,6 +120,13 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
       // Reuse the cached daily rows. Only a new account, a changed archive
       // boundary or a longer calendar range allocates a new timeline.
       if(DATA.length!==numberOfDays||DATA[0]?.date!==new Date(first).toISOString().slice(0,10))all=true;
+      // On a verified unchanged startup, build the indexes needed for future
+      // per-document deltas but reuse the already-calculated daily rows. This
+      // avoids rerunning years of budget calculations merely to reattach data.
+      if(hydrate&&DATA.length===numberOfDays&&DATA[0]?.date===new Date(first).toISOString().slice(0,10)){
+        weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
+        return {rows:DATA,weighed,all:false,redrawNeeded:false,dates:new Set()};
+      }
       const weightChangeDates=kinds.has('weightEntries')?[...dates].sort():[];
       const weightsChangedFrom=weightChangeDates[0]||null;
       const updateTodayForStepHistory=(kinds.has('dailyTotals')||kinds.has('exerciseEntries'))&&[...dates].some(date=>
@@ -157,8 +172,16 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         // Noom's own historic calorie budgets are authoritative. Missing values
         // remain unknown on Noom days; estimates are only for ordinary app days.
         const isArchiveDay=inNoomPeriod(date);
+        // Water, food, and other non-budget updates must not rerun the
+        // historical weight/energy model. Its previous result is already
+        // retained in this daily row. All actual budget dependencies still
+        // invalidate the estimate, including historical weight changes.
+        const prior=DATA[i];
+        const reuseBudget=!all&&!!prior&&prior.date===date&&
+          !kinds.has('weightEntries')&&!kinds.has('exerciseEntries')&&
+          !kinds.has('dailyTotals')&&!kinds.has('targets');
         let estimate;
-        if(!isArchiveDay&&state.targetsLoaded&&calculateBudget){
+        if(!reuseBudget&&!isArchiveDay&&state.targetsLoaded&&calculateBudget){
           const weightEnd=dateBound(weightEvents,date,true);
           const weightCutoff=new Date(dayUTC(date)-14*86400000).toISOString().slice(0,10);
           const stepCutoff=new Date(dayUTC(date)-21*86400000).toISOString().slice(0,10);
@@ -178,8 +201,8 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         const additional=additionalStepsByDate.get(date);
         const observedSteps=mergedStepsByDate.get(date)?.steps;
         const stepsPresent=Number.isInteger(observedSteps)||!!additional;
-        const budgetLow=isArchiveDay?importedLow:(Number.isFinite(estimate?.low)?estimate.low:null);
-        const budgetHigh=isArchiveDay?importedHigh:(Number.isFinite(estimate?.high)?estimate.high:null);
+        const budgetLow=reuseBudget?prior.budgetLow:isArchiveDay?importedLow:(Number.isFinite(estimate?.low)?estimate.low:null);
+        const budgetHigh=reuseBudget?prior.budgetHigh:isArchiveDay?importedHigh:(Number.isFinite(estimate?.high)?estimate.high:null);
         DATA[i]={date,
           weight:weightsByDate.get(date)??null,
           water:validMeasurement(noom?.waterMl,15000)||waterByDate.has(date)
@@ -200,11 +223,11 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
           budgetLow,budgetHigh,
           budget:Number.isFinite(budgetLow)&&Number.isFinite(budgetHigh)?(budgetLow+budgetHigh)/2:null,
           budgetSource:isArchiveDay?'noom':'calculated',
-          budgetProvisional:!isArchiveDay&&!!estimate?.provisional,
-          budgetReason:isArchiveDay?null:estimate?.reason||null,
-          budgetGuardLimited:!isArchiveDay&&!!estimate?.guardLimited,
-          budgetActivityBasis:isArchiveDay?'Original recorded Noom budget':estimate?.activityBasis||null,
-          budgetMaintenance:isArchiveDay?null:estimate?.maintenance??null,
+          budgetProvisional:reuseBudget?prior.budgetProvisional:!isArchiveDay&&!!estimate?.provisional,
+          budgetReason:reuseBudget?prior.budgetReason:isArchiveDay?null:estimate?.reason||null,
+          budgetGuardLimited:reuseBudget?prior.budgetGuardLimited:!isArchiveDay&&!!estimate?.guardLimited,
+          budgetActivityBasis:reuseBudget?prior.budgetActivityBasis:isArchiveDay?'Original recorded Noom budget':estimate?.activityBasis||null,
+          budgetMaintenance:reuseBudget?prior.budgetMaintenance:isArchiveDay?null:estimate?.maintenance??null,
           partial:date===today
         };
       }

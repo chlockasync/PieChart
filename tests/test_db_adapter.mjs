@@ -341,3 +341,19 @@ test('queued writes survive transient listener errors and stale write callbacks 
   f.events.single[0].deferred.reject(denied());await nextTick();
   assert.equal(message,'');assert.equal(state.error,'');assert.equal(f.api.hasUnsyncedWrites(),false);
 });
+
+test('default graph days are account-private, validated, and saved to existing settings',async()=>{
+  const f=fixture();
+  f.api.state.targetsLoaded=true;
+  assert.equal(f.api.state.defaultGraphDays,100);
+  assert.throws(()=>f.api.saveDefaultGraphDays(0),/between 7 and 3650/);
+  assert.throws(()=>f.api.saveDefaultGraphDays(17.5),/between 7 and 3650/);
+  assert.equal(f.events.single.length,0);
+  assert.equal(f.api.saveDefaultGraphDays(180),true);
+  assert.equal(f.events.single[0].data.defaultGraphDays,180);
+  assert.equal(f.events.single[0].path,'users/account-one/settings/targets');
+  assert.equal(f.events.single[0].options.merge,true);
+  f.testHooks.switchAccount('account-two');
+  assert.equal(f.api.state.defaultGraphDays,100);
+  await nextTick();
+});

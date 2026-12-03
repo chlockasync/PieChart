@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planLibraryChanges,applyDocumentChanges,partitionDailyTotals,privateWritesPending} from '../piechart-db-sync.mjs';
+import {planLibraryChanges,applyDocumentChanges,applyRecordProjection,partitionDailyTotals,privateWritesPending} from '../piechart-db-sync.mjs';
 
 const clean=x=>{if(!x?.id||!x?.name)throw Error('Invalid library item');return {id:x.id,name:x.name,savedAt:x.savedAt||''};};
 test('all shared records validate before any write plan is returned',()=>{
@@ -54,4 +54,18 @@ test('pending flags include personal favourites, targets, and every private coll
     assert.equal(privateWritesPending({[key+'Pending']:true}),true,key);
   }
   assert.equal(privateWritesPending({}),false);
+});
+
+test('individual add, edit and removal retain unchanged projected records and array',()=>{
+  const rows=[],positions=new Map();
+  const doc=(id,date,value)=>({id,data:()=>({date,value})});
+  const change=(type,doc)=>({type,doc});
+  applyRecordProjection(rows,positions,[change('added',doc('one','2026-01-01',1)),change('added',doc('two','2026-01-02',2))]);
+  const original=rows,unchanged=rows[1];
+  applyRecordProjection(rows,positions,[change('modified',doc('one','2026-01-01',4))]);
+  assert.equal(rows,original);assert.equal(rows[1],unchanged);assert.equal(rows[0].value,4);
+  applyRecordProjection(rows,positions,[change('removed',{id:'one'})]);
+  assert.equal(rows.length,1);assert.equal(rows[0],unchanged);
+  applyRecordProjection(rows,positions,[change('added',doc('three','2026-01-03',3))]);
+  assert.equal(rows[1].id,'three');
 });

@@ -135,3 +135,35 @@ test('budget windows preserve inclusive boundaries and latest same-day weight',(
   assert.deepEqual(c.weightHistory.map(x=>x.weightKg),[69,68,67]);
   assert.deepEqual(c.stepDays.map(x=>x.steps),[2000,3000]);
 });
+
+test('water and food changes preserve budget calculations, while weight changes invalidate dependent days',()=>{
+  const {model,calls}=create(),s=state();
+  let previous=model.rebuild({state:s,today});
+  const budget=day(previous,'2026-11-26').budget;
+  const count=calls.length;
+  s.waters.push({date:'2026-11-26',ml:250});
+  previous=model.rebuild({state:s,today,all:false,kinds:new Set(['waterEntries']),dates:new Set(['2026-11-26']),rows:previous.rows,weighed:previous.weighed});
+  assert.equal(calls.length,count,'water must not call calorie budget calculator');
+  assert.equal(day(previous,'2026-11-26').budget,budget);
+  s.foodEntries.push({date:'2026-11-26',nutrition:{calories:140,protein:5},waterMl:0});
+  previous=model.rebuild({state:s,today,all:false,kinds:new Set(['foodEntries']),dates:new Set(['2026-11-26']),rows:previous.rows,weighed:previous.weighed});
+  assert.equal(calls.length,count,'food must not call calorie budget calculator');
+  assert.equal(day(previous,'2026-11-26').calories,140);
+  s.weights.push({date:'2026-11-23',kg:67.6,createdAt:'2026-11-23T08:00:00Z',id:'wnew'});
+  previous=model.rebuild({state:s,today,all:false,kinds:new Set(['weightEntries']),dates:new Set(['2026-11-23']),rows:previous.rows,weighed:previous.weighed});
+  assert(calls.length>count,'a historical weight change must invalidate affected budget calculations');
+});
+
+test('a verified retained timeline hydrates indexes without recalculating budgets',()=>{
+  const first=create(),s=state();
+  const saved=first.model.rebuild({state:s,today});
+  const second=create();
+  const hydrated=second.model.rebuild({state:s,today,all:false,hydrate:true,rows:saved.rows});
+  assert.equal(second.calls.length,0,'unchanged cached timeline must not calculate budgets');
+  assert.equal(hydrated.rows,saved.rows,'restored results retain row identity');
+  assert.equal(hydrated.redrawNeeded,false);
+  s.waters.push({date:'2026-11-26',ml:400});
+  const updated=second.model.rebuild({state:s,today,all:false,dates:new Set(['2026-11-26']),kinds:new Set(['waterEntries']),rows:hydrated.rows,weighed:hydrated.weighed});
+  assert.equal(second.calls.length,0,'water after hydration must still reuse historical budgets');
+  assert.equal(day(updated,'2026-11-26').water,400);
+});

@@ -99,3 +99,22 @@ export function measureTypeOrder(names,order){
   if(!Array.isArray(order)||order.length!==names.length||new Set(order).size!==names.length||order.some(n=>!names.includes(n)))throw new Error('Measure types have changed. Try again.');
   return [...order];
 }
+
+// Maintain the UI-facing array projection from Firestore's per-document deltas.
+// Replacing a single record must not materialise thousands of unchanged records.
+// The index is private to one subscription/account; discard it when that stream ends.
+export function applyRecordProjection(rows,index,changes,accept=()=>true){
+  for(const change of changes){
+    const id=change.doc.id;
+    const position=index.get(id);
+    const record=change.type==='removed'?null:{...change.doc.data(),id};
+    if(record!==null&&accept(record)){
+      if(position===undefined){index.set(id,rows.length);rows.push(record);}
+      else rows[position]=record;
+    }else if(position!==undefined){
+      rows.splice(position,1);index.delete(id);
+      for(let i=position;i<rows.length;i++)index.set(rows[i].id,i);
+    }
+  }
+  return rows;
+}

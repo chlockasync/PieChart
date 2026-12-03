@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.123</title>
+  <title>Jules Berne's Pie Chart — v0.1.124</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.123.
+/* Jules Berne's Pie Chart — single visual system, v0.1.124.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -674,12 +674,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.123"></script><script src="calorie-budget.js?v=0.1.123"></script>
-<script src="piechart-shared.js?v=0.1.123"></script>
-<script src="piechart-entry-flows.js?v=0.1.123"></script>
-<script src="piechart-fdm-flows.js?v=0.1.123"></script>
-<script src="piechart-chart-data.js?v=0.1.123"></script>
-<script>/* PieChart v0.1.123 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.124"></script><script src="calorie-budget.js?v=0.1.124"></script>
+<script src="piechart-shared.js?v=0.1.124"></script>
+<script src="piechart-entry-flows.js?v=0.1.124"></script>
+<script src="piechart-fdm-flows.js?v=0.1.124"></script>
+<script src="piechart-chart-data.js?v=0.1.124"></script>
+<script>/* PieChart v0.1.124 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -705,6 +705,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const shown=k=>active[k];
   let current=[], scales={},geometry=null, focusedAxis='calories';
   let daysVisible=100;
+  let graphDaysPreference=100;
   const MIN_DAYS=7;
   const portraitView=window.matchMedia('(orientation:portrait)');
   let chartRoot=svg;
@@ -738,6 +739,55 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }catch{return null;}
   }
   let lastHomeMetrics=readHomeMetricCache();
+  // Derived graph values only. Firestore remains the sole persistent raw-record store.
+  // Account identity is established by Firebase before any retained data is displayed.
+  const GRAPH_CACHE_PREFIX='piechartDerivedGraphV124:';
+  const GRAPH_CACHE_SCHEMA=1;
+  // The signature covers every source influencing historical/chart calculations.
+  // It is only a change detector, not a security mechanism; Firebase access
+  // still gates all private data and Firestore remains the raw-data authority.
+  function graphInputSignature(state){
+    let h1=2166136261,h2=2246822519,length=0;
+    const mix=text=>{
+      for(let i=0;i<text.length;i++){
+        const code=text.charCodeAt(i);length++;
+        h1=Math.imul(h1^code,16777619);
+        h2=Math.imul(h2^code,2246822519);
+      }
+    };
+    for(const key of ['weights','waters','foodEntries','activityDays','stepDays','noomDays']){
+      mix(key);
+      const records=Array.isArray(state[key])?state[key]:[];
+      for(const record of [...records].sort((a,b)=>String(a.id||a.date).localeCompare(String(b.id||b.date))))
+        mix(JSON.stringify(record));
+    }
+    mix(JSON.stringify(state.targets||{}));
+    mix(JSON.stringify(state.details||{}));
+    return [h1>>>0,h2>>>0,length].join(':');
+  }
+  function readGraphCache(uid){
+    if(!uid)return null;
+    try{
+      const item=JSON.parse(localStorage.getItem(GRAPH_CACHE_PREFIX+uid)||'null');
+      if(item?.schema!==GRAPH_CACHE_SCHEMA||item.uid!==uid||item.today!==localDay()||
+         !Array.isArray(item.rows)||!item.rows.length||item.rows.length>3651||
+         !item.rows.every(row=>row&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)))return null;
+      return item;
+    }catch{return null;}
+  }
+  let restoredGraph=null;
+  let graphSaveTimer=0;
+  function saveGraphCache(){
+    clearTimeout(graphSaveTimer);
+    if(!liveDbState?.uid||!privateRecordsReady()||!DATA.length)return;
+    const uid=liveDbState.uid;
+    graphSaveTimer=setTimeout(()=>{
+      if(liveDbState?.uid!==uid||!privateRecordsReady())return;
+      try{localStorage.setItem(GRAPH_CACHE_PREFIX+uid,JSON.stringify({
+        schema:GRAPH_CACHE_SCHEMA,uid,today:localDay(),signature:graphInputSignature(liveDbState),rows:DATA
+      }));}catch(error){console.warn('Derived graph storage unavailable',error);}
+    },800);
+  }
   let displayedUid='',displayedAccountMode='';
   function privateRecordsReady(state=liveDbState){
     return !!state?.uid&&['weightsLoaded','watersLoaded','foodEntriesLoaded',
@@ -845,18 +895,19 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       rebuildLiveData({all,dates,kinds});
     });
   };
-  function rebuildLiveData({all=true,dates=new Set(),kinds=new Set()}={}){
+  function rebuildLiveData({all=true,dates=new Set(),kinds=new Set(),hydrate=false}={}){
     if(!livePersonalMode)return;
     const today=localDay();
     if(liveChartDay!==today)all=true;
     liveChartDay=today;
     const result=historyModel.rebuild({
-      state:liveDbState||{},today,all,dates,kinds,rows:DATA,weighed,
+      state:liveDbState||{},today,all,dates,kinds,rows:DATA,weighed,hydrate,
       previousVisibleStart:current[0]?.date,
       previousVisibleEnd:current.at(-1)?.date
     });
     DATA=result.rows;
     weighed=result.weighed;
+    if(result.all||result.dates.size)saveGraphCache();
     daysVisible=Math.max(MIN_DAYS,Math.min(daysVisible,DATA.length));
     // Keep presentation scheduling separate from source indexing/calculations.
     if(result.redrawNeeded){
@@ -875,19 +926,41 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     liveDbState=state;
     if(accountChanged){
       selectedDay=null;datePickMode=false;datePreviewDay=null;updateDateControls();
-      displayedUid=uid;daysVisible=100;lastGraphRevision=-1;historyModel.reset();
+      displayedUid=uid;graphDaysPreference=100;daysVisible=100;lastGraphRevision=-1;historyModel.reset();
+      const retained=readGraphCache(uid);
+      restoredGraph=retained;
+      if(retained){
+        DATA=retained.rows;
+        weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:Date.parse(d.date+'T00:00:00Z'),weight:d.weight}));
+        draw();
+      }
       pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=true;
       if(lastHomeMetrics?.uid!==uid){
-        eraseHomeMetrics();DATA=emptyHistory();weighed=[];draw();
+        eraseHomeMetrics();
+        if(!retained){DATA=emptyHistory();weighed=[];draw();}
       }
     }
     if(uid){
+      if(state.targetsLoaded&&Number.isInteger(state.defaultGraphDays)&&state.defaultGraphDays!==graphDaysPreference){
+        const old=graphDaysPreference;
+        graphDaysPreference=state.defaultGraphDays;
+        if(daysVisible===old){daysVisible=graphDaysPreference;draw();}
+      }
       if(state.mode==='not-authorized'){
-        eraseHomeMetrics();DATA=emptyHistory();weighed=[];
+        eraseHomeMetrics();restoredGraph=null;DATA=emptyHistory();weighed=[];
         pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();
         lastGraphRevision=-1;historyModel.reset();draw();
       }else if(privateRecordsReady(state)){
-        if(lastGraphRevision!==state.graphRevision||accountChanged||localDay()!==liveChartDay){
+        // An identical complete source snapshot needs only rebuilt indexes.
+        // Already-rendered rows and their budgets are reusable as-is.
+        if(lastGraphRevision<0&&restoredGraph?.signature&&
+           restoredGraph.signature===graphInputSignature(state)){
+          lastGraphRevision=state.graphRevision;
+          pendingGraphChanges.all=false;
+          pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();
+          rebuildLiveData({all:false,hydrate:true});
+          restoredGraph=null;
+        }else if(lastGraphRevision!==state.graphRevision||accountChanged||localDay()!==liveChartDay){
           if(lastGraphRevision<0||accountChanged||localDay()!==liveChartDay)pendingGraphChanges.all=true;
           else{
             for(const date of state.graphChange?.dates||[])pendingGraphChanges.dates.add(date);
@@ -902,10 +975,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
     }else if(wasLive||state?.mode==='signed-out'||state?.mode==='not-authorized'){
       if(state?.mode==='signed-out'||state?.mode==='not-authorized')eraseHomeMetrics();
-      displayedUid='';lastGraphRevision=-1;liveChartDay='';historyModel.reset();
+      displayedUid='';restoredGraph=null;lastGraphRevision=-1;liveChartDay='';historyModel.reset();
       pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=true;
       selectedDay=null;datePickMode=false;datePreviewDay=null;updateDateControls();
-      DATA=emptyHistory();weighed=[];daysVisible=100;draw();
+      DATA=emptyHistory();weighed=[];daysVisible=100;graphDaysPreference=100;draw();
     }
   });
   document.addEventListener('visibilitychange',()=>{
@@ -1965,7 +2038,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.123';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.124';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -5017,10 +5090,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
   function openConfigurationPage(){
     const db=window.PieChartDB;
-    showEntry('Configuration',`<div class="entry-form"><label for="water-favourite-threshold">Food favourites water exclusion threshold (mL)</label><input id="water-favourite-threshold" type="number" min="0" step="any" inputmode="decimal"><p id="configuration-status" role="status"></p></div>`);
+    showEntry('Configuration',`<div class="entry-form"><label for="water-favourite-threshold">Food favourites water exclusion threshold (mL)</label><input id="water-favourite-threshold" type="number" min="0" step="any" inputmode="decimal"><label for="default-graph-days">Default graph days</label><input id="default-graph-days" type="number" min="7" max="3650" step="1" inputmode="numeric"><p id="configuration-status" role="status"></p></div>`);
     const field=document.getElementById('water-favourite-threshold'),status=document.getElementById('configuration-status');
-    let observed;
-    function render(state){if(!field.isConnected)return;field.disabled=state.mode!=='connected'||!state.targetsLoaded;
+    const graphField=document.getElementById('default-graph-days');
+    let observed,observedGraphDays;
+    function render(state){if(!field.isConnected)return;field.disabled=state.mode!=='connected'||!state.targetsLoaded;graphField.disabled=field.disabled;
+      const nextDays=state.defaultGraphDays??100;if(nextDays!==observedGraphDays){observedGraphDays=nextDays;if(document.activeElement!==graphField)graphField.value=nextDays;}
       const next=state.waterFavouriteThreshold??100;if(next!==observed){observed=next;if(document.activeElement!==field)field.value=next;}
       status.textContent=state.error||state.connectionError||'';
     }
@@ -5028,6 +5103,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       try{if(!field.value.trim())throw new Error('Enter a threshold.');db.saveWaterFavouriteThreshold(Number(field.value));status.textContent='Change queued for synchronisation.';}
       catch(error){status.textContent=error.message;field.value=observed;}}
     field.addEventListener('change',commit);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();field.blur();}});
+    graphField.addEventListener('change',()=>{
+      if(graphField.disabled||graphField.value===String(observedGraphDays))return;
+      try{db.saveDefaultGraphDays(Number(graphField.value));status.textContent='Change queued for synchronisation.';}
+      catch(error){status.textContent=error.message;graphField.value=observedGraphDays;}
+    });
+    graphField.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();graphField.blur();}});
     if(db?.subscribe)entryCleanup=db.subscribe(render);else render({});
   }
   function openMeasureTypesPage(){
@@ -5150,7 +5231,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     });
   }
   document.querySelector('.settings-button:not(.date-button)').addEventListener('click',openSettingsPage);
-  new ResizeObserver(draw).observe(host);
+  let previousGraphSize='';
+  new ResizeObserver(()=>{
+    const rect=host.getBoundingClientRect();
+    const size=Math.round(rect.width)+'x'+Math.round(rect.height);
+    if(size!==previousGraphSize){previousGraphSize=size;draw();}
+  }).observe(host);
   portraitView.addEventListener('change',()=>requestAnimationFrame(draw));
   draw();
   function handleFoodScanForeground(){
@@ -5166,7 +5252,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.123" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.123"></script>
+<script src="piechart-updates.js?v=0.1.124" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.124"></script>
 </body>
 </html>
