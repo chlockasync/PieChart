@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 import re
 root=Path(__file__).resolve().parents[1]
 html=(root/'index.html').read_text()
-for name in ['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
+for name in [
              'activity-math.js','calorie-budget.js','piechart-shared.js','piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js']:
     source=(root/name).read_text().replace('</script','<\\/script')
     html,count=re.subn(r'<script src="'+re.escape(name)+r'\?[^\"]+"></script>',

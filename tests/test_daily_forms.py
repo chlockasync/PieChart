@@ -7,13 +7,20 @@ from playwright.sync_api import sync_playwright
 import re
 root=Path(__file__).resolve().parents[1]
 html=(root/'index.html').read_text()
-for name in ('nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
+for name in (
              'activity-math.js','calorie-budget.js','piechart-shared.js','piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js'):
     source=(root/name).read_text().replace('</script','<\\/script')
     html,count=re.subn(r'<script src="'+re.escape(name)+r'\?[^\"]+"></script>',lambda m:'<script>'+source+'</script>',html)
     assert count==1,(name,count)
 html,count=re.subn(r'<script type="module" src="piechart-db.js\?[^\"]+"></script>','',html)
 assert count==1
+
+# Fulfil dynamically loaded local reference scripts in the isolated browser fixture.
+import json
+reference_files=['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js','nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js']
+reference_sources={name:(root/name).read_text() for name in reference_files}
+loader_fixture="<script>(()=>{const sources="+json.dumps(reference_sources).replace('</script','<\\/script')+";const append=document.head.append.bind(document.head);document.head.append=(...nodes)=>{for(const node of nodes){const file=node.getAttribute?.('src')?.split('?')[0]?.split('/').pop();if(sources[file]){queueMicrotask(()=>{(0,eval)(sources[file]);node.onload?.();});}else append(node);}};})();</script>"
+html=html.replace('</head>',loader_fixture+'</head>',1)
 fixture='''<script>
 (function(){
 const food={id:'food-abcdef123456',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
@@ -51,6 +58,21 @@ with sync_playwright() as p:
     def open_metric(name):
         page.locator(f'.metric[data-key="{name}"]').dblclick()
         assert not page.locator('#entry-backdrop').is_hidden()
+    # Reference data must not be evaluated at startup or merely opening favourites.
+    unloaded="!window.PIE_NZ_CONCISE_REFERENCE && !window.PIE_AFCD_REFERENCE && !window.PIE_USDA_FOUNDATION_REFERENCE"
+    assert page.evaluate(unloaded)
+    open_metric('calories')
+    assert page.evaluate(unloaded)
+    search=page.locator('#food-library-search')
+    search.fill('a');assert page.evaluate(unloaded)
+    search.fill('apple')
+    page.wait_for_function("window.PIE_NZ_CONCISE_REFERENCE && window.PIE_AFCD_REFERENCE && window.PIE_USDA_FOUNDATION_REFERENCE")
+    page.locator('#food-result-groups .external').first.wait_for()
+    assert page.locator('#food-result-groups .food-source-tag.nz').count()>0
+    assert page.locator('#food-result-groups .food-source-tag.au').count()>0
+    assert page.locator('#food-result-groups .food-source-tag.usda').count()>0
+    search.fill('');search.blur();page.locator('#entry-close').click()
+    print('PASS reference tables deferred until text lookup; all three sources searchable')
     # Food entry, backwards navigation, and diary restoration.
     open_metric('calories')
     assert page.locator('#food-library-search').count()==1

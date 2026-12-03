@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 import re,json,hashlib,sys
 root=Path(__file__).resolve().parents[1]
 html=(root/'index.html').read_text()
-sources=['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
+sources=[
          'activity-math.js','calorie-budget.js','piechart-shared.js',
          'piechart-entry-flows.js','piechart-fdm-flows.js']
 if 'piechart-chart-data.js' in html:sources.append('piechart-chart-data.js')

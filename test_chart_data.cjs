@@ -1,7 +1,7 @@
 /* Chart model contract tests: run node --test tests/test_chart_data.cjs */
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createTimelineModel,calendarRange,metricScales,affectedBands}=require('../piechart-chart-data.js');
+const {createTimelineModel,calendarRange,metricScales,affectedBands}=require('./piechart-chart-data.js');
 const today='2026-11-27';
 const validDay=(date,last)=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=last;
 function create(){
@@ -120,4 +120,18 @@ test('incremental band mapping retains explicit source dependency boundaries',()
     ['water','calories','fibre','protein','fats','carbs']);
   assert.deepEqual([...affectedBands(new Set(['weightEntries']))],['weight','calories']);
   assert.equal(affectedBands(new Set(['targetChange'])),null);
+});
+
+
+test('budget windows preserve inclusive boundaries and latest same-day weight',()=>{
+  const {model,calls}=create(),s=state();
+  s.noomDays=[];s.weights=[{id:'old',date:'2026-11-12',kg:70},{id:'cutoff',date:'2026-11-13',kg:69},
+    {id:'first',date:today,kg:68,createdAt:'2026-11-27T07:00:00Z'},
+    {id:'last',date:today,kg:67,createdAt:'2026-11-27T08:00:00Z'}];
+  s.stepDays=[{date:'2026-11-05',steps:1000},{date:'2026-11-06',steps:2000},{date:today,steps:3000}];
+  model.rebuild({state:s,today});
+  const c=calls.find(c=>c.date===today);
+  assert.equal(c.weightKg,67);
+  assert.deepEqual(c.weightHistory.map(x=>x.weightKg),[69,68,67]);
+  assert.deepEqual(c.stepDays.map(x=>x.steps),[2000,3000]);
 });

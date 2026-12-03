@@ -7,6 +7,12 @@
 'use strict';
 const MS_DAY=86400000;
 const dayUTC=d=>Date.parse(d+'T00:00:00Z');
+// Date-ordered inputs let each budget inspect just its bounded history window.
+function dateBound(rows,date,inclusive){
+  let lo=0,hi=rows.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].date<date||(inclusive&&rows[mid].date===date))lo=mid+1;else hi=mid;}
+  return lo;
+}
 function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrientKeys}){
   if(typeof validDay!=='function'||typeof augmentStepDays!=='function'||
      typeof getNutrientKeys!=='function')throw new Error('Missing timeline model dependency.');
@@ -87,7 +93,7 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         }
       }
       const augmentedStepDays=stepsChanged||changed('exerciseEntries')
-        ?augmentStepDays([...mergedStepsByDate.values()],activities)
+        ?augmentStepDays([...mergedStepsByDate.values()],activities).slice().sort((a,b)=>a.date.localeCompare(b.date))
         :cache.augmentedStepDays;
       historySourceCache={noomByDate,archiveDates,weightEvents,foodEvents,weightsByDate,waterByDate,foodByDate,
         mergedStepsByDate,additionalStepsByDate,activities,activityEventsByDate,activityByDate,augmentedStepDays};
@@ -126,15 +132,6 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         const date=DATA[i].date;
         // Look backwards only for the applicable weight and bounded model
         // windows. No unrelated daily row is recalculated or replaced.
-        let mostRecentPrivateWeight=null;
-        for(let j=weightEvents.length-1;j>=0;j--){
-          if(weightEvents[j].date<=date){mostRecentPrivateWeight=weightEvents[j].kg;break;}
-        }
-        const weightCutoff=new Date(dayUTC(date)-14*86400000).toISOString().slice(0,10);
-        const stepCutoff=new Date(dayUTC(date)-21*86400000).toISOString().slice(0,10);
-        const privateWeightWindow=weightEvents.filter(e=>e.date>=weightCutoff&&e.date<=date)
-          .map(e=>({date:e.date,weightKg:e.kg}));
-        const stepWindow=augmentedStepDays.filter(e=>e.date>=stepCutoff&&e.date<=date);
         const noom=noomByDate.get(date)||null;
         const totals=foodByDate.get(date)||{};
         // An imported Noom summary with some nutritional measurements but a
@@ -160,14 +157,23 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,getNutrie
         // Noom's own historic calorie budgets are authoritative. Missing values
         // remain unknown on Noom days; estimates are only for ordinary app days.
         const isArchiveDay=inNoomPeriod(date);
-        const estimate=!isArchiveDay&&state.targetsLoaded&&calculateBudget?.({
-          date,dateOfBirth:details.dateOfBirth,heightCm:details.heightCm,sex:details.sex,
-          weightKg:mostRecentPrivateWeight,goalWeightKg:goals.weight,
-          goalIntensity:goals.goalIntensity||'moderate',weightHistory:privateWeightWindow,
-          stepDays:stepWindow,activities:activityEventsByDate.get(date)||[],
-          allowStepProjection:date===today,
-          dayProgress:date===today?dayProgress:1
-        });
+        let estimate;
+        if(!isArchiveDay&&state.targetsLoaded&&calculateBudget){
+          const weightEnd=dateBound(weightEvents,date,true);
+          const weightCutoff=new Date(dayUTC(date)-14*86400000).toISOString().slice(0,10);
+          const stepCutoff=new Date(dayUTC(date)-21*86400000).toISOString().slice(0,10);
+          const privateWeightWindow=weightEvents.slice(dateBound(weightEvents,weightCutoff,false),weightEnd)
+            .map(e=>({date:e.date,weightKg:e.kg}));
+          const stepWindow=augmentedStepDays.slice(dateBound(augmentedStepDays,stepCutoff,false),dateBound(augmentedStepDays,date,true));
+          estimate=calculateBudget({
+            date,dateOfBirth:details.dateOfBirth,heightCm:details.heightCm,sex:details.sex,
+            weightKg:weightEnd?weightEvents[weightEnd-1].kg:null,goalWeightKg:goals.weight,
+            goalIntensity:goals.goalIntensity||'moderate',weightHistory:privateWeightWindow,
+            stepDays:stepWindow,activities:activityEventsByDate.get(date)||[],
+            allowStepProjection:date===today,
+            dayProgress:date===today?dayProgress:1
+          });
+        }
         const activity=activityByDate.get(date);
         const additional=additionalStepsByDate.get(date);
         const observedSteps=mergedStepsByDate.get(date)?.steps;

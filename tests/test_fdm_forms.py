@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 import re
 root=Path(__file__).resolve().parents[1]
 html=(root/'index.html').read_text()
-for name in ['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
+for name in [
              'activity-math.js','calorie-budget.js','piechart-shared.js',
              'piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js']:
     source=(root/name).read_text().replace('</script','<\\/script')
@@ -15,6 +15,13 @@ for name in ['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js',
     assert count==1,(name,count)
 html,count=re.subn(r'<script type="module" src="piechart-db.js\?[^"]+"></script>','',html)
 assert count==1
+
+# Fulfil dynamically loaded local reference scripts in the isolated browser fixture.
+import json
+reference_files=['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js','nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js']
+reference_sources={name:(root/name).read_text() for name in reference_files}
+loader_fixture="<script>(()=>{const sources="+json.dumps(reference_sources).replace('</script','<\\/script')+";const append=document.head.append.bind(document.head);document.head.append=(...nodes)=>{for(const node of nodes){const file=node.getAttribute?.('src')?.split('?')[0]?.split('/').pop();if(sources[file]){queueMicrotask(()=>{(0,eval)(sources[file]);node.onload?.();});}else append(node);}};})();</script>"
+html=html.replace('</head>',loader_fixture+'</head>',1)
 fixture='''<script>(function(){
 Object.defineProperty(window.crypto,'randomUUID',{value:(()=>{let n=0;return ()=> 'test-food-id-'+(++n);})()});
 const rice={id:'food-rice-12345',type:'Food Item',name:'Brown Rice',approved:true,baseUnit:'g',favorite:true,
@@ -74,6 +81,15 @@ with sync_playwright() as p:
     assert len(page.evaluate('window.__writes.record'))==1
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
+    # Open directly from favourites, then request the real fibre estimator.
+    page,errors=setup()
+    assert page.evaluate('!window.PIE_AFCD_REFERENCE && !window.PIE_FIBRE_GROUP_ESTIMATOR')
+    page.locator('#food-result-groups .food-result').filter(has_text='Brown Rice').first.click()
+    page.locator('#food-estimate-fibre').click()
+    page.wait_for_function('window.PIE_FIBRE_GROUP_ESTIMATOR && window.PIE_AFCD_REFERENCE && window.PIE_USDA_FOUNDATION_REFERENCE && window.PIE_NZ_FOODFILES_FIBRE_REFERENCE')
+    page.wait_for_function("document.querySelector('#food-fibre-reference').innerText.includes('Rice')")
+    assert float(page.locator('#food-n-fibre').input_value())>0
+    assert_clean(errors);page.close();print('PASS real fibre estimate loads its reference dependencies on demand')
     # Controlled estimate tests the draft UI independently of the estimator algorithm.
     page,errors=setup()
     page.evaluate("""window.PIE_FIBRE_GROUP_ESTIMATOR={suggest:()=>({value:3.25,groupName:'Rice',groupId:'rice',baseUnit:'g',count:2,min:2,max:4,variation:'moderate',references:[]})}""")

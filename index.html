@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.122</title>
+  <title>Jules Berne's Pie Chart — v0.1.123</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.122.
+/* Jules Berne's Pie Chart — single visual system, v0.1.123.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -672,17 +672,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       </section>
     </div>
   </main>
-<script src="nz-concise-2021.js?v=0.1.122"></script>
-<script src="au-afcd-r3.js?v=0.1.122"></script>
-<script src="usda-foundation-2026.js?v=0.1.122"></script>
 
 
-<script src="activity-math.js?v=0.1.122"></script><script src="calorie-budget.js?v=0.1.122"></script>
-<script src="piechart-shared.js?v=0.1.122"></script>
-<script src="piechart-entry-flows.js?v=0.1.122"></script>
-<script src="piechart-fdm-flows.js?v=0.1.122"></script>
-<script src="piechart-chart-data.js?v=0.1.122"></script>
-<script>/* PieChart v0.1.122 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.123"></script><script src="calorie-budget.js?v=0.1.123"></script>
+<script src="piechart-shared.js?v=0.1.123"></script>
+<script src="piechart-entry-flows.js?v=0.1.123"></script>
+<script src="piechart-fdm-flows.js?v=0.1.123"></script>
+<script src="piechart-chart-data.js?v=0.1.123"></script>
+<script>/* PieChart v0.1.123 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -1960,10 +1957,42 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // Bundled NZ/AU/USDA reference rows are SEARCH ONLY, never part of the approved food library.
   // Source rows remain unchanged; selected items are COPIED to an editable review form.
   // Bundled reference data are NEVER approved items. Approved items remain user-only.
-  const bundledNZConcise=Array.isArray(window.PIE_NZ_CONCISE_REFERENCE)?window.PIE_NZ_CONCISE_REFERENCE:[];
-  const bundledAU=Array.isArray(window.PIE_AFCD_REFERENCE)?window.PIE_AFCD_REFERENCE:[];
-  const bundledUSDA=Array.isArray(window.PIE_USDA_FOUNDATION_REFERENCE)?window.PIE_USDA_FOUNDATION_REFERENCE:[];
-  let nzFoodReference=[...bundledNZConcise],nzReferenceLoaded=false,nzReferenceReady=null;
+  let bundledNZConcise=[],bundledAU=[],bundledUSDA=[],nzFoodReference=[];
+  let referenceLoad=null,referenceLoaded=false;
+  const referenceScripts=new Map();
+  // One version-pinned loader for the search tables and fibre estimator.
+  function loadReferenceScript(file,globalName){
+    if(window[globalName])return Promise.resolve(window[globalName]);
+    if(!referenceScripts.has(file)){
+      const task=new Promise((resolve,reject)=>{
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.123';
+        script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
+        script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
+        document.head.append(script);
+      }).catch(error=>{referenceScripts.delete(file);throw error;});
+      referenceScripts.set(file,task);
+    }
+    return referenceScripts.get(file);
+  }
+  async function loadBundledReferences(){
+    return Promise.allSettled([
+      loadReferenceScript('nz-concise-2021.js','PIE_NZ_CONCISE_REFERENCE'),
+      loadReferenceScript('au-afcd-r3.js','PIE_AFCD_REFERENCE'),
+      loadReferenceScript('usda-foundation-2026.js','PIE_USDA_FOUNDATION_REFERENCE')
+    ]);
+  }
+  function loadFoodReferences(){
+    if(referenceLoaded)return Promise.resolve();
+    if(!referenceLoad)referenceLoad=(async()=>{
+      const results=await loadBundledReferences();
+      const rows=i=>results[i].status==='fulfilled'&&Array.isArray(results[i].value)?results[i].value:[];
+      bundledNZConcise=rows(0);bundledAU=rows(1);bundledUSDA=rows(2);
+      nzFoodReference=[...bundledNZConcise];
+      await loadNZReference();
+      referenceLoaded=results.every(r=>r.status==='fulfilled');
+    })().finally(()=>{referenceLoad=null;});
+    return referenceLoad;
+  }
   let barcodeMatches=[],barcodeQuery='',scannerStream=null,scannerActive=false;
   const NZ_ORIGIN='NZ FOODfiles 2024 (Bioeconomy Science Institute / NZ Ministry of Health)';
   const NZ_CONCISE='NZ Concise Tables 2021 (Plant & Food Research / NZ Ministry of Health)';
@@ -1996,14 +2025,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     });
   }
   async function loadNZReference(){
-    if(nzReferenceLoaded)return nzFoodReference;
     try{
       const {db,tx,store}=await referenceStorage();
       const saved=await new Promise((resolve,reject)=>{const r=store.get('nz-foodfiles');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
       if(Array.isArray(saved))nzFoodReference=[...bundledNZConcise,...saved.filter(row=>row.source!==NZ_CONCISE)];
       db.close();
     }catch(error){console.warn('Reference not available on this device',error)}
-    nzReferenceLoaded=true;return nzFoodReference;
+    return nzFoodReference;
   }
   let barcodeScanStateListener=null,barcodeScanGeneration=0;
   function stopBarcodeScan(){
@@ -2874,7 +2902,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     review.noValidate=true;
     const browse=document.getElementById('food-browse');
 
-    loadNZReference().then(()=>{if(input.isConnected)render()});
     // One source order and ranking for food lookup and recipe ingredient lookup.
     function findFoodMatches(query,accept=()=>true){
       const q=String(query||'').trim().toLowerCase();
@@ -2972,6 +2999,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
                                accept=()=>true,onPick,onCreate,showOnEmpty=false,
                                extraActions=null,scanContainer=null}){
       let scanned=[],scannedQuery='',barcodeState='idle',barcodeError='',generation=0,timer=0;
+      let requestedReferences=false,waitingReferences=false;
       function render(){
         if(!searchInput.isConnected||entryBackdrop.hidden)return;
         const query=searchInput.value.trim(),{q}=librarySearchState(searchInput);
@@ -2989,6 +3017,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           return;
         }
         if(!q&&!showOnEmpty){resultContainer.replaceChildren();resultContainer.hidden=true;return;}
+        if(q.length>=2&&!/^\d+$/.test(q)&&!referenceLoaded&&!requestedReferences){
+          requestedReferences=true;waitingReferences=true;
+          loadFoodReferences().finally(()=>{waitingReferences=false;if(searchInput.isConnected)render();});
+        }
         const {numeric,local,nz,au,usda}=findFoodMatches(query,item=>accept(item)&&(q||searchInput!==input||!diaryDate||acceptsFavourite(item)));
         const barcodeMatches=numeric&&q===scannedQuery?scanned.filter(accept):[];
         const out=[];
@@ -3018,6 +3050,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             note.append(document.createElement('br'),link);out.push(note);
           }
           else if(barcodeState==='none'&&!found)out.push(noticeRow('No barcode match found. You can add the food using its packaging.'));
+        }else if(q.length>=2&&waitingReferences){
+          out.push(noticeRow('Loading food references…'));
         }else if(q.length>=2&&!found){
           out.push(noticeRow(!nzFoodReference.length&&!bundledAU.length&&!bundledUSDA.length?
             'Food references are not loaded. Keep the reference data files alongside index.html.':'No matching foods.'));
@@ -3052,6 +3086,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       function changed(immediate=false){
         clearTimeout(timer);generation++;
+        if(!waitingReferences)requestedReferences=false;
         scanned=[];scannedQuery='';barcodeState='idle';barcodeError='';
         render();
         if(/^\d{7,14}$/.test(searchInput.value.trim())){
@@ -3697,12 +3732,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(window.PIE_FIBRE_GROUP_ESTIMATOR){estimator=window.PIE_FIBRE_GROUP_ESTIMATOR;return;}
         // Large read-only tables load only on explicit request, not at PWA startup.
         if(!window.PIE_FIBRE_LOADING){
-          const files=['nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js'];
-          window.PIE_FIBRE_LOADING=Promise.all(files.map(file=>new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='./'+file+'?v=0.1.122';
-            script.onload=resolve;script.onerror=()=>reject(new Error('Could not load '+file));
-            document.head.append(script);
-          }))).then(()=>{
+          window.PIE_FIBRE_LOADING=Promise.all([
+            loadBundledReferences().then(results=>{if(results.some(r=>r.status==='rejected'))throw new Error('Could not load food references');}),
+            loadReferenceScript('nz-foodfiles-2024-fibre.js','PIE_NZ_FOODFILES_FIBRE_REFERENCE'),
+            loadReferenceScript('afcd-food-groups-r3.js','PIE_AFCD_CLASSIFICATION')
+          ]).then(()=>loadReferenceScript('fibre-groups.js','PIE_FIBRE_GROUP_ESTIMATOR')).then(()=>{
             if(!window.PIE_FIBRE_GROUP_ESTIMATOR)throw new Error('Food-type estimator did not initialise.');
             return window.PIE_FIBRE_GROUP_ESTIMATOR;
           }).catch(error=>{window.PIE_FIBRE_LOADING=null;throw error;});
@@ -5132,7 +5166,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.122" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.122"></script>
+<script src="piechart-updates.js?v=0.1.123" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.123"></script>
 </body>
 </html>

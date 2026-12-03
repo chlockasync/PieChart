@@ -4,7 +4,7 @@ import re
 root=Path(__file__).resolve().parents[1]
 html=(root/'index.html').read_text()
 assets=root
-for name in ['nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js','activity-math.js','calorie-budget.js','piechart-shared.js','piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js']:
+for name in ['activity-math.js','calorie-budget.js','piechart-shared.js','piechart-entry-flows.js','piechart-fdm-flows.js','piechart-chart-data.js']:
     js=(assets/name).read_text().replace('</script','<\\/script')
     html,n=re.subn(r'<script src="'+re.escape(name)+r'\?[^\"]+"></script>',lambda m:'<script>'+js+'</script>',html)
     assert n==1,(name,n)

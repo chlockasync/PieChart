@@ -16,7 +16,7 @@ def build(version):
     (ROOT/'app-version.json').write_text(json.dumps({'version':version},separators=(',',':'))+'\n')
     urls=['index.html','manifest.webmanifest','icon-192.png','icon-512.png']
     urls+=re.findall(r'<script\b[^>]*\bsrc="([^" ]+)"',text)
-    urls += [name+'?v='+version for name in ['firebase-config.js','piechart-db-sync.mjs','nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js']]
+    urls += [name+'?v='+version for name in ['firebase-config.js','piechart-db-sync.mjs','nz-concise-2021.js','au-afcd-r3.js','usda-foundation-2026.js','nz-foodfiles-2024-fibre.js','afcd-food-groups-r3.js','fibre-groups.js']]
     inventory={url:'sha256-'+base64.b64encode(hashlib.sha256((ROOT/url.split('?')[0]).read_bytes()).digest()).decode() for url in urls}
     worker=ROOT/'piechart-sw.js'; source=worker.read_text()
     generated='// BEGIN RELEASE INVENTORY\nconst RELEASE='+json.dumps(version)+';\nconst ASSETS='+json.dumps(inventory,indent=2)+';\n// END RELEASE INVENTORY'
