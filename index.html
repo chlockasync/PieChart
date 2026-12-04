@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.125</title>
+  <title>Jules Berne's Pie Chart — v0.1.126</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.125.
+/* Jules Berne's Pie Chart — single visual system, v0.1.126.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -680,12 +680,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.125"></script><script src="calorie-budget.js?v=0.1.125"></script>
-<script src="piechart-shared.js?v=0.1.125"></script>
-<script src="piechart-entry-flows.js?v=0.1.125"></script>
-<script src="piechart-fdm-flows.js?v=0.1.125"></script>
-<script src="piechart-chart-data.js?v=0.1.125"></script>
-<script>/* PieChart v0.1.125 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.126"></script><script src="calorie-budget.js?v=0.1.126"></script>
+<script src="piechart-shared.js?v=0.1.126"></script>
+<script src="piechart-entry-flows.js?v=0.1.126"></script>
+<script src="piechart-fdm-flows.js?v=0.1.126"></script>
+<script src="piechart-chart-data.js?v=0.1.126"></script>
+<script>/* PieChart v0.1.126 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -731,27 +731,55 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }));
   }
   DATA=emptyHistory();
-  // The last fully-loaded home metrics remain on screen while Firebase restores
-  // its separate private collections. Retain only readout text, never actual
-  // private records, and never carry readings between accounts or calendar days.
-  const HOME_METRIC_CACHE_KEY='piechartHomeReadoutsV125';
-  const HOME_METRIC_KEYS=['weight','steps','water','calories','protein','fibre','carbs','fats'];
-  function readHomeMetricCache(){
-    try{
-      const item=JSON.parse(localStorage.getItem(HOME_METRIC_CACHE_KEY)||'null');
-      return item?.uid&&item.date===localDay()&&Number.isFinite(item.savedAt)&&
-        Date.now()>=item.savedAt&&Date.now()-item.savedAt<36*3600000&&
-        item.metrics&&typeof item.metrics==='object'?item:null;
-    }catch{return null;}
+  // A previously authorised device can display its own retained derived data
+  // before Firebase loads. This identity is NOT a Firebase credential and
+  // never authorises remote reads/writes. The schema denotes calculation
+  // compatibility, not the release version or today's date.
+  const LOCAL_ACCOUNT_KEY='piechartLocalAccountV1';
+  const LEGACY_METRIC_KEY='piechartHomeReadoutsV125';
+  const GRAPH_CACHE_PREFIX='piechartDerivedGraph:';
+  const LEGACY_GRAPH_PREFIX='piechartDerivedGraphV125:';
+  const GRAPH_CACHE_SCHEMA=2;
+  function storedJSON(key){try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}}
+  function readGraphCache(uid){
+    if(!uid)return null;
+    const current=storedJSON(GRAPH_CACHE_PREFIX+uid);
+    const item=current||(GRAPH_CACHE_SCHEMA===2?storedJSON(LEGACY_GRAPH_PREFIX+uid):null);
+    if(!item||item.schema!==(current?GRAPH_CACHE_SCHEMA:1)||item.uid!==uid)return null;
+    item.rows=window.PieChartChartData.unpackRows(item.rows);
+    if(
+       !/^\d{4}-\d{2}-\d{2}$/.test(item.today||'')||item.today>localDay()||
+       !Array.isArray(item.rows)||!item.rows.length||item.rows.length>3651||
+       !item.rows.every((row,i)=>row&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&
+         (!i||Date.parse(row.date+'T00:00:00Z')-Date.parse(item.rows[i-1].date+'T00:00:00Z')===86400000))||
+       item.rows.at(-1)?.date!==item.today)return null;
+    return item;
   }
-  let lastHomeMetrics=readHomeMetricCache();
-  // Derived graph values only. Firestore remains the sole persistent raw-record store.
-  // Account identity is established by Firebase before any retained data is displayed.
-  const GRAPH_CACHE_PREFIX='piechartDerivedGraphV125:';
-  const GRAPH_CACHE_SCHEMA=1;
-  // The signature covers every source influencing historical/chart calculations.
-  // It is only a change detector, not a security mechanism; Firebase access
-  // still gates all private data and Firestore remains the raw-data authority.
+  function localAccount(){
+    const account=storedJSON(LOCAL_ACCOUNT_KEY);
+    if(account?.uid&&typeof account.uid==='string')return account;
+    // One-time migration: the old readout snapshot was saved only for a fully
+    // loaded authorised account and erased on logout/revocation. Never guess
+    // an identity from the collection of retained graph keys.
+    const legacy=storedJSON(LEGACY_METRIC_KEY);
+    if(typeof legacy?.uid==='string'&&readGraphCache(legacy.uid))return {uid:legacy.uid};
+    return null;
+  }
+  function rememberLocalAccount(state){
+    try{
+      const value=JSON.stringify({uid:state.uid,displayName:state.displayName||'',email:state.email||''});
+      if(localStorage.getItem(LOCAL_ACCOUNT_KEY)!==value)localStorage.setItem(LOCAL_ACCOUNT_KEY,value);
+      localStorage.removeItem(LEGACY_METRIC_KEY);
+    }catch{}
+  }
+  function forgetLocalAccount(uid){
+    try{
+      if(localAccount()?.uid===uid)localStorage.removeItem(LOCAL_ACCOUNT_KEY);
+      if(storedJSON(LEGACY_METRIC_KEY)?.uid===uid)localStorage.removeItem(LEGACY_METRIC_KEY);
+      localStorage.removeItem(GRAPH_CACHE_PREFIX+uid);
+      localStorage.removeItem(LEGACY_GRAPH_PREFIX+uid);
+    }catch{}
+  }
   function graphInputSignature(state){
     let h1=2166136261,h2=2246822519,length=0;
     const mix=text=>{
@@ -771,68 +799,23 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     mix(JSON.stringify(state.details||{}));
     return [h1>>>0,h2>>>0,length].join(':');
   }
-  function readGraphCache(uid){
-    if(!uid)return null;
-    try{
-      const item=JSON.parse(localStorage.getItem(GRAPH_CACHE_PREFIX+uid)||'null');
-      if(item?.schema!==GRAPH_CACHE_SCHEMA||item.uid!==uid||item.today!==localDay()||
-         !Array.isArray(item.rows)||!item.rows.length||item.rows.length>3651||
-         !item.rows.every(row=>row&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)))return null;
-      return item;
-    }catch{return null;}
-  }
-  let restoredGraph=null;
-  let graphSaveTimer=0;
-  function saveGraphCache(){
-    clearTimeout(graphSaveTimer);
-    if(!liveDbState?.uid||!privateRecordsReady()||!DATA.length)return;
-    const uid=liveDbState.uid;
-    graphSaveTimer=setTimeout(()=>{
-      if(liveDbState?.uid!==uid||!privateRecordsReady())return;
-      try{localStorage.setItem(GRAPH_CACHE_PREFIX+uid,JSON.stringify({
-        schema:GRAPH_CACHE_SCHEMA,uid,today:localDay(),signature:graphInputSignature(liveDbState),rows:DATA
-      }));}catch(error){console.warn('Derived graph storage unavailable',error);}
-    },800);
-  }
-  let displayedUid='',displayedAccountMode='';
+  let restoredGraph=null,sourceState=null;
+  let displayedUid='',locallyEndedUid='';
   function privateRecordsReady(state=liveDbState){
     return !!state?.uid&&['weightsLoaded','watersLoaded','foodEntriesLoaded',
       'activityDaysLoaded','stepDaysLoaded','targetsLoaded'].every(k=>state[k]===true);
   }
-  function paintLastHomeMetrics(snapshot=lastHomeMetrics){
-    if(!snapshot||snapshot.date!==localDay()||selectedDay)return false;
-    for(const key of HOME_METRIC_KEYS){
-      const metric=snapshot.metrics[key];
-      if(!metric)continue;
-      const node=document.querySelector('.metric[data-key="'+key+'"]');
-      if(!node)continue;
-      for(const suffix of ['percent','reading','target']){
-        const target=document.getElementById(key+'-'+suffix);
-        if(target&&typeof metric[suffix]==='string')target.textContent=metric[suffix];
-      }
-      if(Number.isFinite(metric.ratio))node.style.setProperty('--ratio',String(metric.ratio));
-    }
-    return true;
-  }
-  function saveHomeMetrics(){
-    if(!livePersonalMode||selectedDay||liveDbState?.mode!=='connected'||!privateRecordsReady())return;
-    const metrics={};
-    for(const key of HOME_METRIC_KEYS){
-      const node=document.querySelector('.metric[data-key="'+key+'"]');
-      if(!node)continue;
-      metrics[key]={
-        percent:document.getElementById(key+'-percent')?.textContent||'',
-        reading:document.getElementById(key+'-reading')?.textContent||'',
-        target:document.getElementById(key+'-target')?.textContent||'',
-        ratio:Number(node.style.getPropertyValue('--ratio'))||0
-      };
-    }
-    lastHomeMetrics={uid:liveDbState.uid,date:localDay(),savedAt:Date.now(),metrics};
-    try{localStorage.setItem(HOME_METRIC_CACHE_KEY,JSON.stringify(lastHomeMetrics))}catch{}
-  }
-  function eraseHomeMetrics(){
-    lastHomeMetrics=null;
-    try{localStorage.removeItem(HOME_METRIC_CACHE_KEY)}catch{}
+  function saveGraphCache(){
+    if(!liveDbState?.uid||liveDbState.uid!==displayedUid||!privateRecordsReady()||!sourceState||!DATA.length)return;
+    const uid=liveDbState.uid;
+    try{
+      localStorage.setItem(GRAPH_CACHE_PREFIX+uid,JSON.stringify({
+        schema:GRAPH_CACHE_SCHEMA,uid,today:liveChartDay,sourceState,model:historyModel.snapshot(),
+        defaultGraphDays:graphDaysPreference,rows:window.PieChartChartData.packRows(DATA)
+      }));
+      localStorage.removeItem(LEGACY_GRAPH_PREFIX+uid);
+      localStorage.removeItem(LEGACY_METRIC_KEY);
+    }catch(error){console.warn('Derived graph storage unavailable',error);}
   }
   // The graph always ends yesterday. A viewed historic day changes the
   // readouts and entry date, but never removes the selected day from the graph.
@@ -890,33 +873,85 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   });
   const pendingGraphChanges={dates:new Set(),kinds:new Set(),all:false};
   let graphRefreshFrame=0;
+  function clearPendingGraphChanges(){
+    pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=false;
+  }
+  function restoreLocalGraph(account){
+    if(!account?.uid)return false;
+    const retained=readGraphCache(account.uid);
+    if(!retained)return false;
+    displayedUid=account.uid;livePersonalMode=true;
+    restoredGraph=retained;sourceState=retained.sourceState||null;
+    liveChartDay=retained.today;
+    graphDaysPreference=Number.isInteger(retained.defaultGraphDays)?Math.max(MIN_DAYS,Math.min(3650,retained.defaultGraphDays)):100;
+    daysVisible=graphDaysPreference;
+    DATA=retained.rows;
+    // A new day has no confirmed records until reconciled. Show yesterday's
+    // retained measurements but never present its forecast as today's.
+    weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
+    draw();
+    return true;
+  }
+  function resetDisplayedAccount({forget=true}={}){
+    if(displayedUid){if(forget)forgetLocalAccount(displayedUid);discardAccountViews();}
+    if(graphRefreshFrame){cancelAnimationFrame(graphRefreshFrame);graphRefreshFrame=0;}
+    displayedUid='';restoredGraph=null;sourceState=null;
+    lastGraphRevision=-1;liveChartDay='';historyModel.reset();clearPendingGraphChanges();
+    livePersonalMode=false;liveDbState=null;
+    selectedDay=null;datePickMode=false;datePreviewDay=null;updateDateControls();
+    DATA=emptyHistory();weighed=[];daysVisible=100;graphDaysPreference=100;draw();
+  }
   const requestGraphRefresh=()=>{
     if(graphRefreshFrame)return;
     graphRefreshFrame=requestAnimationFrame(()=>{
       graphRefreshFrame=0;
-      if(!privateRecordsReady()||!livePersonalMode||!liveDbState?.uid)return;
-      const all=pendingGraphChanges.all||lastGraphRevision<0;
-      const dates=new Set(pendingGraphChanges.dates);
-      const kinds=new Set(pendingGraphChanges.kinds);
-      pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=false;
-      rebuildLiveData({all,dates,kinds});
+      if(!privateRecordsReady()||!livePersonalMode||liveDbState?.uid!==displayedUid||liveDbState.mode==='not-authorized')return;
+      const state=liveDbState;
+      const initial=lastGraphRevision<0;
+      const rollover=liveChartDay!==localDay();
+      const retained=initial?restoredGraph:null;
+      const next=window.PieChartChartData.sourceFingerprints(state,initial?null:sourceState,
+        initial||pendingGraphChanges.all?null:pendingGraphChanges.kinds,
+        initial||pendingGraphChanges.all?null:pendingGraphChanges.dates);
+      let delta=window.PieChartChartData.compareSources(sourceState,next);
+      // A v125 snapshot has only a complete source hash. Reuse it when it
+      // matches; otherwise a one-time full reconciliation is necessary.
+      if(initial&&retained&&!retained.sourceState&&retained.signature===graphInputSignature(state))
+        delta={all:false,dates:new Set(),kinds:new Set()};
+      // A first Firestore cache replay can be incomplete. If it disagrees with
+      // saved results, wait for authoritative collections (or queued local
+      // writes) rather than interpreting missing records as deletions.
+      const differs=delta.all||delta.dates.size>0;
+      const pendingByKind={weightEntries:state.weightsPending,waterEntries:state.watersPending,
+        foodEntries:state.foodEntriesPending,exerciseEntries:state.activityDaysPending,
+        dailyTotals:state.stepDaysPending,targets:state.targetsPending};
+      const explainedLocalWrites=!!retained?.sourceState&&delta.kinds.size>0&&
+        [...delta.kinds].every(kind=>pendingByKind[kind]===true);
+      if(initial&&retained&&differs&&state.privateServerReady===false&&!explainedLocalWrites)return;
+      if(initial&&!retained)delta.all=true;
+      clearPendingGraphChanges();
+      const unchanged=!delta.all&&!delta.dates.size&&!rollover;
+      sourceState=next;
+      lastGraphRevision=state.graphRevision;
+      if(initial||!unchanged){
+        rebuildLiveData({...delta,hydrate:!!retained,retainedModel:retained?.model||null});
+      }
+      restoredGraph=null;
+      // Also migrate valid legacy caches without rerunning budget calculations.
+      if(initial||!unchanged)saveGraphCache();
     });
   };
-  function rebuildLiveData({all=true,dates=new Set(),kinds=new Set(),hydrate=false}={}){
+  function rebuildLiveData({all=true,dates=new Set(),kinds=new Set(),hydrate=false,retainedModel=null}={}){
     if(!livePersonalMode)return;
     const today=localDay();
-    if(liveChartDay!==today)all=true;
     liveChartDay=today;
     const result=historyModel.rebuild({
-      state:liveDbState||{},today,all,dates,kinds,rows:DATA,weighed,hydrate,
+      state:liveDbState||{},today,all,dates,kinds,rows:DATA,weighed,hydrate,retainedModel,
       previousVisibleStart:current[0]?.date,
       previousVisibleEnd:current.at(-1)?.date
     });
-    DATA=result.rows;
-    weighed=result.weighed;
-    if(result.all||result.dates.size)saveGraphCache();
+    DATA=result.rows;weighed=result.weighed;
     daysVisible=Math.max(MIN_DAYS,Math.min(daysVisible,DATA.length));
-    // Keep presentation scheduling separate from source indexing/calculations.
     if(result.redrawNeeded){
       if(result.all)draw();else repaintChangedSeries(kinds);
     }else if(result.dates.has(activeDate()))updateMetrics(DATA.find(d=>d.date===activeDate()));
@@ -924,74 +959,54 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   window.addEventListener('piechart-db-state',e=>{
     const state=e.detail;
     const uid=state?.uid||'';
-    const wasLive=livePersonalMode,accountChanged=!!uid&&displayedUid!==uid;
-    const endedSession=!!displayedUid&&(displayedUid!==uid||
-      (state.mode==='not-authorized'&&displayedAccountMode!=='not-authorized'));
-    displayedAccountMode=state.mode;
-    if(endedSession)discardAccountViews();
-    livePersonalMode=!!uid;
+    if(!state)return;
+    // SDK loading, connectivity failures, and inconclusive auth restoration
+    // are not sign-out events. Leave the authorised local display intact.
+    if(!uid&&!['signed-out','not-authorized','local'].includes(state.mode))return;
+    if(state.mode==='local'&&!uid&&state.configured!==false)return;
+    if(state.mode==='local'&&!uid&&displayedUid)return;
+    if(state.mode==='signed-out'||state.mode==='not-authorized'){
+      locallyEndedUid='';
+      if(displayedUid)resetDisplayedAccount();
+      else if(uid)forgetLocalAccount(uid);
+      liveDbState=state;
+      return;
+    }
+    if(!uid)return;
+    if(uid===locallyEndedUid&&state.mode==='connected')return;
+    if(uid!==locallyEndedUid||state.mode==='checking-membership')locallyEndedUid='';
+    if(displayedUid&&displayedUid!==uid)resetDisplayedAccount();
     liveDbState=state;
-    if(accountChanged){
-      selectedDay=null;datePickMode=false;datePreviewDay=null;updateDateControls();
-      displayedUid=uid;graphDaysPreference=100;daysVisible=100;lastGraphRevision=-1;historyModel.reset();
-      const retained=readGraphCache(uid);
-      restoredGraph=retained;
-      if(retained){
-        DATA=retained.rows;
-        weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:Date.parse(d.date+'T00:00:00Z'),weight:d.weight}));
-        draw();
-      }
-      pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=true;
-      if(lastHomeMetrics?.uid!==uid){
-        eraseHomeMetrics();
-        if(!retained){DATA=emptyHistory();weighed=[];draw();}
+    // Only previously locally authorised identities, or a newly confirmed
+    // membership, may display retained private data.
+    if(displayedUid!==uid){
+      if(state.mode!=='connected')return;
+      if(!restoreLocalGraph({uid})){
+        displayedUid=uid;livePersonalMode=true;selectedDay=null;datePickMode=false;datePreviewDay=null;
+        updateDateControls();DATA=emptyHistory();weighed=[];draw();
       }
     }
-    if(uid){
-      if(state.targetsLoaded&&Number.isInteger(state.defaultGraphDays)&&state.defaultGraphDays!==graphDaysPreference){
-        const old=graphDaysPreference;
-        graphDaysPreference=state.defaultGraphDays;
-        if(daysVisible===old){daysVisible=graphDaysPreference;draw();}
-      }
-      if(state.mode==='not-authorized'){
-        eraseHomeMetrics();restoredGraph=null;DATA=emptyHistory();weighed=[];
-        pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();
-        lastGraphRevision=-1;historyModel.reset();draw();
-      }else if(privateRecordsReady(state)){
-        // An identical complete source snapshot needs only rebuilt indexes.
-        // Already-rendered rows and their budgets are reusable as-is.
-        if(lastGraphRevision<0&&restoredGraph?.signature&&
-           restoredGraph.signature===graphInputSignature(state)){
-          lastGraphRevision=state.graphRevision;
-          pendingGraphChanges.all=false;
-          pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();
-          rebuildLiveData({all:false,hydrate:true});
-          restoredGraph=null;
-        }else if(lastGraphRevision!==state.graphRevision||accountChanged||localDay()!==liveChartDay){
-          if(lastGraphRevision<0||accountChanged||localDay()!==liveChartDay)pendingGraphChanges.all=true;
-          else{
-            for(const date of state.graphChange?.dates||[])pendingGraphChanges.dates.add(date);
-            if(state.graphChange?.kind)pendingGraphChanges.kinds.add(state.graphChange.kind);
-            if(state.graphChange?.all)pendingGraphChanges.all=true;
-          }
-          lastGraphRevision=state.graphRevision;
-          requestGraphRefresh();
-        }
-      }else if(lastHomeMetrics?.uid===uid){
-        paintLastHomeMetrics();
-      }
-    }else if(wasLive||state?.mode==='signed-out'||state?.mode==='not-authorized'){
-      if(state?.mode==='signed-out'||state?.mode==='not-authorized')eraseHomeMetrics();
-      displayedUid='';restoredGraph=null;lastGraphRevision=-1;liveChartDay='';historyModel.reset();
-      pendingGraphChanges.dates.clear();pendingGraphChanges.kinds.clear();pendingGraphChanges.all=true;
-      selectedDay=null;datePickMode=false;datePreviewDay=null;updateDateControls();
-      DATA=emptyHistory();weighed=[];daysVisible=100;graphDaysPreference=100;draw();
+    livePersonalMode=true;
+    if(state.mode==='connected')rememberLocalAccount(state);
+    if(state.targetsLoaded&&Number.isInteger(state.defaultGraphDays)&&state.defaultGraphDays!==graphDaysPreference){
+      const old=graphDaysPreference;graphDaysPreference=state.defaultGraphDays;
+      if(daysVisible===old){daysVisible=graphDaysPreference;draw();}
+      if(lastGraphRevision>=0)saveGraphCache();
+    }
+    if(privateRecordsReady(state)&&(lastGraphRevision!==state.graphRevision||localDay()!==liveChartDay||lastGraphRevision<0)){
+      for(const date of state.graphChange?.dates||[])pendingGraphChanges.dates.add(date);
+      if(state.graphChange?.kind)pendingGraphChanges.kinds.add(state.graphChange.kind);
+      if(state.graphChange?.all)pendingGraphChanges.all=true;
+      requestGraphRefresh();
+    }
+  });
+  window.addEventListener('storage',e=>{
+    if((e.key===LOCAL_ACCOUNT_KEY||e.key===null)&&displayedUid&&localAccount()?.uid!==displayedUid){
+      locallyEndedUid=displayedUid;resetDisplayedAccount({forget:false});
     }
   });
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&livePersonalMode&&localDay()!==liveChartDay){
-      pendingGraphChanges.all=true;requestGraphRefresh();
-    }
+    if(!document.hidden&&livePersonalMode&&localDay()!==liveChartDay)requestGraphRefresh();
   });
   const valueFor=(k,d)=>d[k]==null?null:(k==='water'?d[k]/1000:d[k]);
   const goalFor=(k,d)=>k==='weight'?d.targetWeight:k==='water'?(Number.isFinite(d.waterGoal)?d.waterGoal/1000:null):d[goals[k]];
@@ -1377,12 +1392,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     el('rect',{x:0,y:mt,width:pw,height:ph,fill:'transparent','pointer-events':'all'},chartRoot).classList.add('interaction-area');
     renderChartDateMarker();
     const viewedDate=activeDate();
-    const viewedRow=DATA.find(d=>d.date===viewedDate)||{
-      date:viewedDate,targetWeight:liveDbState?.targets?.weight??null,
-      waterGoal:Number.isFinite(liveDbState?.targets?.water)?Math.round(liveDbState.targets.water*1000):null,
-      stepsGoal:liveDbState?.targets?.steps??null,
-      proteinGoal:liveDbState?.targets?.protein??null,
-      fibreGoal:liveDbState?.targets?.fibre??null
+    const savedRow=DATA.find(d=>d.date===viewedDate);
+    const viewedRow=(savedRow?.partial&&viewedDate<localDay()?{...savedRow,budget:null,budgetLow:null,budgetHigh:null}:savedRow)||{
+      date:viewedDate,targetWeight:liveDbState?.targets?.weight??DATA.at(-1)?.targetWeight??null,
+      waterGoal:Number.isFinite(liveDbState?.targets?.water)?Math.round(liveDbState.targets.water*1000):DATA.at(-1)?.waterGoal??null,
+      stepsGoal:liveDbState?.targets?.steps??DATA.at(-1)?.stepsGoal??null,
+      proteinGoal:liveDbState?.targets?.protein??DATA.at(-1)?.proteinGoal??null,
+      fibreGoal:liveDbState?.targets?.fibre??DATA.at(-1)?.fibreGoal??null
     };
     updateMetrics(viewedRow);
     positionMetricButtons();
@@ -1417,9 +1433,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   function updateMetrics(d){
     if(!d)return;
-    if(!selectedDay&&lastHomeMetrics&&
-      (!liveDbState||(livePersonalMode&&lastHomeMetrics.uid===liveDbState.uid&&!privateRecordsReady()))&&
-      paintLastHomeMetrics())return;
     const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
     const pct=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?Math.round(a/b*100)+'%':'—';
     // Fraction is only meaningful for metrics with defined targets/budgets.
@@ -1491,7 +1504,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         key==='calories'?cal:key==='steps'?d.steps:['protein','fibre'].includes(key)?d[key]:null,
         key==='weight'?wt:key==='water'?waterGoal:key==='steps'?d.stepsGoal:key==='calories'?budgetMid:
         ['protein','fibre'].includes(key)?d[key+'Goal']:null);
-      saveHomeMetrics();
       return;
     }
     const lastWeight=[...DATA].reverse().find(r=>r.date<=activeDate()&&Number.isFinite(r.weight));
@@ -1934,7 +1946,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       try{cloud.saveFoodChanges(previous,approvedFoods);return true;}
       catch(error){console.warn('Cannot queue shared food change',error);return false;}
     }
-    if(cloud?.state.uid)return false; // signed in but membership not approved
+    if(cloud?.state.uid||livePersonalMode)return false; // private session still restoring or membership not approved
     try {localStorage.setItem(FOOD_DB_KEY,JSON.stringify(approvedFoods));return true;}
     catch(error) {console.warn('Cannot save device-local approved food items',error);return false;}
   }
@@ -2045,7 +2057,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.125';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.126';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -5263,7 +5275,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(size!==previousGraphSize){previousGraphSize=size;draw();}
   }).observe(host);
   portraitView.addEventListener('change',()=>requestAnimationFrame(draw));
-  draw();
+  const retainedAccount=localAccount();
+  if(!restoreLocalGraph(retainedAccount))draw();
+  else if(retainedAccount)rememberLocalAccount(retainedAccount);
+  const initialRect=host.getBoundingClientRect();
+  previousGraphSize=Math.round(initialRect.width)+'x'+Math.round(initialRect.height);
   function handleFoodScanForeground(){
     if(document.hidden){if(liveFoodScanRequest)scanWentAway=true;return;}
     reconcileFoodScanHandoff();
@@ -5277,7 +5293,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.125" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.125"></script>
+<script src="piechart-updates.js?v=0.1.126" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.126"></script>
 </body>
 </html>

@@ -2,14 +2,14 @@
    Firestore uses owner-private personal collections and member-only approved food and activity libraries.
    No private key belongs in a GitHub Pages app. An administrator manually provisions
    the initial two membership documents through Firebase Console. */
-import {firebaseConfig} from './firebase-config.js?v=0.1.125';
-import {planLibraryChanges,applyDocumentChanges,applyRecordProjection,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.125';
+import {firebaseConfig} from './firebase-config.js?v=0.1.126';
+import {planLibraryChanges,applyDocumentChanges,applyRecordProjection,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.126';
 
 const listeners=new Set();
 const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',connectionError:'',
   foods:[],activityLibrary:[],measureTypes:[...DEFAULT_MEASURE_TYPES],measureTypesLoaded:false,measureTypesError:'',measureTypesPending:false,favorites:{foods:{},activities:{}},favoritesLoaded:false,favoritesFromCache:true,favoritesPending:false,activityLibraryLoaded:false,activityLibraryFromCache:true,activityLibraryPending:false,foodsFromCache:false,pending:false,online:navigator.onLine,
   weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},waterFavouriteThreshold:100,defaultGraphDays:100,details:{},targetsLoaded:false,targetsFromCache:true,
-  weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,
+  weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,privateServerReady:false,
   weightsPending:false,watersPending:false,foodEntriesPending:false,activityDaysPending:false,stepDaysPending:false,targetsPending:false,initialRemoteFoods:false,graphRevision:0,graphChange:null,libraryRevision:0};
 let app,auth,db,sdkAuth,sdkStore;
 let stopMeasureTypes=null,stopMember=null,stopFoods=null,stopActivityLibrary=null,stopFavorites=null,stopWeights=null,stopWaters=null,stopFoodEntries=null,stopActivities=null,stopSteps=null,stopTargets=null;
@@ -43,6 +43,12 @@ function pendingWritesForCurrentAccount(){
 // persistent IndexedDB cache is the local source of historical records.
 let sharedFoods=[],sharedActivities=[];
 const privateDocumentMaps=new Map();
+const serverConfirmedPrivate=new Set();
+function notePrivateServer(key,fromCache){
+  if(!fromCache)serverConfirmedPrivate.add(key);
+  const ready=serverConfirmedPrivate.size===6;
+  const changed=state.privateServerReady!==ready;state.privateServerReady=ready;return changed;
+}
 function favouriteFlags(value){
   if(!value||typeof value!=='object'||Array.isArray(value))return {};
   return Object.fromEntries(Object.entries(value).filter(([id,on])=>/^[a-zA-Z0-9_-]{5,128}$/.test(id)&&on===true));
@@ -184,7 +190,7 @@ function stopSubscriptions(){
 }
 
 function clearAccount(){
-  sharedFoods=[];sharedActivities=[];privateDocumentMaps.clear();
+  sharedFoods=[];sharedActivities=[];privateDocumentMaps.clear();serverConfirmedPrivate.clear();state.privateServerReady=false;
   state.measureTypes=[...DEFAULT_MEASURE_TYPES];state.measureTypesLoaded=false;state.measureTypesError='';state.measureTypesPending=false;
   state.uid='';state.displayName='';state.email='';state.foods=[];state.activityLibrary=[];state.favorites={foods:{},activities:{}};state.favoritesLoaded=false;state.favoritesFromCache=true;state.favoritesPending=false;state.activityLibraryLoaded=false;state.activityLibraryFromCache=true;state.activityLibraryPending=false;state.foodsFromCache=false;state.weights=[];
   state.waters=[];state.foodEntries=[];state.activityDays=[];state.stepDays=[];state.noomDays=[];state.targets={};state.waterFavouriteThreshold=100;state.defaultGraphDays=100;state.details={};state.targetsLoaded=false;state.targetsFromCache=true;
@@ -314,6 +320,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       const ready=snapshot.docs.length>0||!snapshot.metadata.fromCache;
       const firstLoad=ready&&!state[key+'Loaded'];
       if(ready)state[key+'Loaded']=true;
+      const serverReadyChanged=notePrivateServer(key,snapshot.metadata.fromCache);
       const fromCacheChanged=state.privateFromCache!==snapshot.metadata.fromCache;
       state.privateFromCache=snapshot.metadata.fromCache;
       const pendingKey=key+'Pending';
@@ -327,7 +334,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
         }else applyRecordProjection(state[key],positions,changes);
       }
       if(changes.length||firstLoad)broadcast({graphDates:[...affected],graphKind:name});
-      else if(fromCacheChanged||pendingChanged)broadcast();
+      else if(fromCacheChanged||pendingChanged||serverReadyChanged)broadcast();
     },error=>handleAccountStreamError(error,epoch,streamEpoch));
     if(name==='weightEntries')stopWeights=stop;else if(name==='waterEntries')stopWaters=stop;else if(name==='foodEntries')stopFoodEntries=stop;else if(name==='exerciseEntries')stopActivities=stop;else stopSteps=stop;
   }
@@ -352,6 +359,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       if(ready){state.waterFavouriteThreshold=threshold;state.defaultGraphDays=graphDays;}
       const changed=ready&&(!state.targetsLoaded||JSON.stringify(nextTargets)!==JSON.stringify(state.targets)||
         JSON.stringify(nextDetails)!==JSON.stringify(state.details));
+      const serverReadyChanged=notePrivateServer('targets',snapshot.metadata.fromCache);
       const metadataChanged=state.targetsFromCache!==snapshot.metadata.fromCache||
         state.targetsPending!==snapshot.metadata.hasPendingWrites;
       if(ready){state.targets=nextTargets;state.details=nextDetails;state.targetsLoaded=true;}
@@ -359,7 +367,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       state.targetsPending=snapshot.metadata.hasPendingWrites;
       state.privatePending=privateWritesPending(state);
       if(changed)broadcast({graphAll:true,graphKind:'targets'});
-      else if(metadataChanged||configurationChanged)broadcast();
+      else if(metadataChanged||configurationChanged||serverReadyChanged)broadcast();
     },error=>handleAccountStreamError(error,epoch,streamEpoch));
 }
 function watchMeasureTypes(epoch,streamEpoch){
@@ -480,6 +488,10 @@ function watchMembership(uid,epoch){
     if(epoch===authEpoch&&accessDenied(error))revokeMembership(friendly(error));
   });
 }
+function locallyAuthorised(uid){
+  try{return JSON.parse(localStorage.getItem('piechartLocalAccountV1')||'null')?.uid===uid;}
+  catch{return false;}
+}
 function handleAuthUser(user){
   if(user&&state.uid===user.uid){
     // A repeated notification for the same identity is not a new session.
@@ -493,6 +505,7 @@ function handleAuthUser(user){
   if(!user){setMode('signed-out');return;}
   state.uid=user.uid;state.email=user.email||'';state.displayName=user.displayName||'';
   setMode('checking-membership');watchMembership(user.uid,epoch);
+  if(locallyAuthorised(user.uid)&&!stopFoods&&state.mode!=='not-authorized')watchFoods(user.uid,epoch);
 }
 async function initialize(){
   setMode('connecting');
@@ -504,7 +517,7 @@ async function initialize(){
     sdkAuth=authLib;sdkStore=storeLib;
     app=core.initializeApp(firebaseConfig);
     auth=authLib.getAuth(app);
-    db=storeLib.initializeFirestore(app,{localCache:storeLib.persistentLocalCache({tabManager:storeLib.persistentMultipleTabManager()})});
+    db=storeLib.initializeFirestore(app,{localCache:storeLib.persistentLocalCache({cacheSizeBytes:storeLib.CACHE_SIZE_UNLIMITED,tabManager:storeLib.persistentMultipleTabManager()})});
     authLib.onAuthStateChanged(auth,handleAuthUser,error=>{state.error=friendly(error);broadcast();});
   }catch(error){setMode('error',friendly(error));}
 }

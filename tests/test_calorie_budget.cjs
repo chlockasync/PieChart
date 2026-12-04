@@ -79,3 +79,25 @@ test('cached timeline hydration preserves calibration and reconciles subsequent 
  r=fresh.rebuild({state:s,today,rows:r.rows,all:false,kinds:new Set(['foodEntries']),dates:new Set([date(10)])});
  assert.deepEqual(r.rows,model().rebuild({state:s,today}).rows);
 });
+
+test('retained calibration and budget results survive a day rollover and match a clean replay',()=>{
+ const s=state(),calls=[];
+ const m=createTimelineModel({validDay:(d,t)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=t,
+  augmentStepDays:math.augmentStepDays,calculateBudget:p=>{calls.push(p);return calculate(p);},
+  calibrate:calibrationTimeline,getNutrientKeys:()=>['calories','protein','fibre','fats','carbs']});
+ const a=m.rebuild({state:s,today:date(29)}),saved=JSON.parse(JSON.stringify(m.snapshot()));
+ const initialRows=JSON.parse(JSON.stringify(a.rows));
+ const second=createTimelineModel({validDay:(d,t)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=t,
+  augmentStepDays:math.augmentStepDays,calculateBudget:p=>{calls.push(p);return calculate(p);},
+  calibrate:calibrationTimeline,getNutrientKeys:()=>['calories','protein','fibre','fats','carbs']});
+ calls.length=0;
+ const b=second.rebuild({state:s,today:date(30),rows:initialRows,all:false,hydrate:true,retainedModel:saved});
+ assert.deepEqual(b.rows,model().rebuild({state:s,today:date(30)}).rows);
+ assert(calls.filter(p=>!p.maintenanceOnly).length<=2,'only the newly historical day and new today require budgets');
+ assert(calls.filter(p=>p.maintenanceOnly).length<=3,'reuse earlier uncalibrated maintenance evidence');
+ calls.length=0;
+ s.targets.water=2.5;
+ const updated=second.rebuild({state:s,today:date(30),rows:b.rows,all:true,kinds:new Set(['targets'])});
+ assert.equal(calls.length,0,'changing water target must not call the energy calculator');
+ assert.deepEqual(updated.rows,model().rebuild({state:s,today:date(30)}).rows);
+});

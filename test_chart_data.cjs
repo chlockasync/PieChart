@@ -128,7 +128,7 @@ test('budget windows preserve inclusive boundaries and latest same-day weight',(
   s.noomDays=[];s.weights=[{id:'old',date:'2026-11-12',kg:70},{id:'cutoff',date:'2026-11-13',kg:69},
     {id:'first',date:today,kg:68,createdAt:'2026-11-27T07:00:00Z'},
     {id:'last',date:today,kg:67,createdAt:'2026-11-27T08:00:00Z'}];
-  s.stepDays=[{date:'2026-11-05',steps:1000},{date:'2026-11-06',steps:2000},{date:today,steps:3000}];
+  s.stepDays=[{date:'2026-11-05',steps:1000,complete:true},{date:'2026-11-06',steps:2000,complete:true},{date:'2026-11-07',steps:9999,complete:false},{date:today,steps:3000}];
   model.rebuild({state:s,today});
   const c=calls.find(c=>c.date===today);
   assert.equal(c.weightKg,67);
@@ -166,4 +166,27 @@ test('a verified retained timeline hydrates indexes without recalculating budget
   const updated=second.model.rebuild({state:s,today,all:false,dates:new Set(['2026-11-26']),kinds:new Set(['waterEntries']),rows:hydrated.rows,weighed:hydrated.weighed});
   assert.equal(second.calls.length,0,'water after hydration must still reuse historical budgets');
   assert.equal(day(updated,'2026-11-26').water,400);
+});
+
+test('source fingerprints detect additions, moves and deletions but not metadata or field order',()=>{
+ const {sourceFingerprints,compareSources}=require('./piechart-chart-data.js');
+ const s=state(),before=sourceFingerprints(s);
+ const moved={...s.foodEntries[0],date:'2026-11-25'};
+ s.foodEntries=[moved];s.stepDays=s.stepDays.map(r=>({...r,syncedAt:'new timestamp'}));
+ const next=sourceFingerprints(s,before,new Set(['foodEntries','dailyTotals']),new Set(['2026-11-24','2026-11-25','2026-11-20']));
+ assert.deepEqual(next,sourceFingerprints(s));
+ const delta=compareSources(before,next);
+ assert.deepEqual([...delta.kinds],['foodEntries']);assert.deepEqual([...delta.dates].sort(),['2026-11-24','2026-11-25']);
+ assert.equal(delta.all,false);
+ s.foodEntries=[];
+ const deleted=sourceFingerprints(s,next,new Set(['foodEntries']),new Set(['2026-11-25']));
+ assert.deepEqual([...compareSources(next,deleted).dates],['2026-11-25']);
+});
+
+test('compact persisted timeline round trips measurements, unknown values and budgets',()=>{
+ const {packRows,unpackRows}=require('./piechart-chart-data.js');
+ const {model}=create(),r=model.rebuild({state:state(),today});
+ const packed=JSON.parse(JSON.stringify(packRows(r.rows)));
+ assert.deepEqual(unpackRows(packed),r.rows);
+ assert(JSON.stringify(packed).length<JSON.stringify(r.rows).length/2);
 });
