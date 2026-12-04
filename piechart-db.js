@@ -2,8 +2,9 @@
    Firestore uses owner-private personal collections and member-only approved food and activity libraries.
    No private key belongs in a GitHub Pages app. An administrator manually provisions
    the initial two membership documents through Firebase Console. */
-import {firebaseConfig} from './firebase-config.js?v=0.1.126';
-import {planLibraryChanges,applyDocumentChanges,applyRecordProjection,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.126';
+import {AccountReplica,openLocalDatabase} from './piechart-local-store.mjs?v=0.1.127';
+import {firebaseConfig} from './firebase-config.js?v=0.1.127';
+import {planLibraryChanges,applyDocumentChanges,applyRecordProjection,partitionDailyTotals,privateWritesPending,DEFAULT_MEASURE_TYPES,resolveMeasureTypes,measureTypeChange,measureTypeOrder} from './piechart-db-sync.mjs?v=0.1.127';
 
 const listeners=new Set();
 const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:'',connectionError:'',
@@ -11,7 +12,18 @@ const state={mode:'local',configured:false,uid:'',displayName:'',email:'',error:
   weights:[],waters:[],foodEntries:[],activityDays:[],stepDays:[],noomDays:[],targets:{},waterFavouriteThreshold:100,defaultGraphDays:100,details:{},targetsLoaded:false,targetsFromCache:true,
   weightsLoaded:false,watersLoaded:false,foodEntriesLoaded:false,activityDaysLoaded:false,stepDaysLoaded:false,privateFromCache:true,privatePending:false,privateServerReady:false,
   weightsPending:false,watersPending:false,foodEntriesPending:false,activityDaysPending:false,stepDaysPending:false,targetsPending:false,initialRemoteFoods:false,graphRevision:0,graphChange:null,libraryRevision:0};
-let app,auth,db,sdkAuth,sdkStore;
+let app,auth,db,sdkAuth,sdkStore,remoteStore,localDatabase,replica;
+let localLoading=false,remoteAllowed=false,remoteInitTask=null,remoteRetry=null,localActivation=null;
+const LOCAL_ACCOUNT_KEY='piechartLocalAccountV1',LOCAL_SIGNOUT_KEY='piechartLocalSignoutV1';
+const retainedIdentity=()=>{try{return JSON.parse(localStorage.getItem(LOCAL_ACCOUNT_KEY)||'null');}catch{return null;}};
+const explicitlySignedOut=()=>{try{return localStorage.getItem(LOCAL_SIGNOUT_KEY)==='true';}catch{return false;}};
+function saveLocalIdentity(){try{localStorage.setItem(LOCAL_ACCOUNT_KEY,JSON.stringify({uid:state.uid,email:state.email,displayName:state.displayName}));localStorage.removeItem(LOCAL_SIGNOUT_KEY);}catch{}}
+function clearLocalIdentity(uid,explicit=false){try{if(retainedIdentity()?.uid===uid)localStorage.removeItem(LOCAL_ACCOUNT_KEY);if(explicit)localStorage.setItem(LOCAL_SIGNOUT_KEY,'true');}catch{}}
+function syncStatus(mode,error=''){state.syncStatus=mode;state.connectionError=error;broadcast();}
+function closeReplica(){replica?.close();replica=null;localActivation=null;remoteAllowed=false;}
+function setRemoteAccess(allowed){remoteAllowed=!!allowed;if(replica&&remoteStore&&auth?.currentUser?.uid===replica.uid)replica.connect({sdk:remoteStore,db,writeAllowed:remoteAllowed});}
+function reportLocalError(error){state.error=friendly(error);broadcast();}
+
 let stopMeasureTypes=null,stopMember=null,stopFoods=null,stopActivityLibrary=null,stopFavorites=null,stopWeights=null,stopWaters=null,stopFoodEntries=null,stopActivities=null,stopSteps=null,stopTargets=null;
 let authEpoch=0;
 let dataStreamEpoch=0;
@@ -39,8 +51,8 @@ function pendingWritesForCurrentAccount(){
     if(token.epoch===authEpoch&&token.uid===state.uid)return true;
   return false;
 }
-// Shared definitions never supply account-private favourites. Firestore's
-// persistent IndexedDB cache is the local source of historical records.
+// Shared definitions never supply account-private favourites. The local
+// account replica supplies records and writes independently of remote auth.
 let sharedFoods=[],sharedActivities=[];
 const privateDocumentMaps=new Map();
 const serverConfirmedPrivate=new Set();
@@ -61,7 +73,7 @@ function watchFavorites(uid,epoch,streamEpoch=dataStreamEpoch){
   stopFavorites=resilientSnapshot(sdkStore.doc(db,'users',uid,'settings','favorites'),{includeMetadataChanges:true},snapshot=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
     const fromCache=snapshot.metadata.fromCache;
-    const loaded=snapshot.exists()||!fromCache;
+    const loaded=snapshot.metadata.localReady===true||snapshot.exists()||!fromCache;
     const values=snapshot.exists()?snapshot.data()||{}:{};
     const next={foods:favouriteFlags(values.foods),activities:favouriteFlags(values.activities)};
     const changed=loaded&&(JSON.stringify(next)!==JSON.stringify(state.favorites)||!state.favoritesLoaded);
@@ -79,8 +91,8 @@ function saveFavorite(kind,id,on,{silent=false,onWriteError=null}={}){
   requireMembership();
   if(!state.favoritesLoaded)throw new Error('Your personal favourites have not finished loading.');
   if(!['foods','activities'].includes(kind)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{5,128}$/.test(id))throw new Error('Invalid favourite item.');
-  if(on===true)state.favorites[kind][id]=true;else delete state.favorites[kind][id];
-  overlayPrivateFavorites();if(!silent)broadcast({library:true});
+  if(!replica){if(on===true)state.favorites[kind][id]=true;else delete state.favorites[kind][id];
+  overlayPrivateFavorites();if(!silent)broadcast({library:true});}
   const ref=sdkStore.doc(db,'users',state.uid,'settings','favorites');
   // Merge only this ID, rather than replacing the list and racing another tab.
   const change=on===true?true:sdkStore.deleteField();
@@ -106,7 +118,7 @@ function updateConnectionError(){
   const changed=next!==state.connectionError;
   state.connectionError=next;return changed;
 }
-function resilientSnapshot(ref,options,onSnapshot,onError=null,{reportError=true}={}){
+function resilientSnapshot(ref,options,onSnapshot,onError=null,{reportError=true,store=sdkStore}={}){
   const key={};
   let stopped=false,unsubscribe=null,timer=null,generation=0,failures=0,recovering=false;
   function start(){
@@ -124,7 +136,7 @@ function resilientSnapshot(ref,options,onSnapshot,onError=null,{reportError=true
       if(!stopped)timer=setTimeout(()=>{timer=null;start();},Math.min(60000,1000*2**Math.min(failures++,6)));
     };
     try{
-      const stop=sdkStore.onSnapshot(ref,options,snapshot=>{
+      const stop=store.onSnapshot(ref,options,snapshot=>{
         if(stopped||attempt!==generation)return;
         const full=recovering;
         let statusChanged=false;
@@ -166,8 +178,10 @@ function reconcileChanges(records,snapshot){
 }
 function reconcileLibrary(previous,snapshot,full,loaded){
   if(!full){
-    const changed=!loaded||snapshot.docChanges({includeMetadataChanges:false}).length>0;
-    return changed?snapshot.docs.map(doc=>({...doc.data(),id:doc.id})):null;
+    const changes=snapshot.docChanges({includeMetadataChanges:false});
+    if(!loaded)return snapshot.docs.map(doc=>({...doc.data(),id:doc.id}));
+    if(!changes.length)return null;
+    const records=new Map(previous.map(item=>[item.id,item]));applyDocumentChanges(records,changes);return [...records.values()];
   }
   const records=new Map(previous.map(item=>[item.id,item]));
   const changes=reconcileChanges(records,snapshot);
@@ -190,6 +204,7 @@ function stopSubscriptions(){
 }
 
 function clearAccount(){
+  closeReplica();state.localHistoryReady=false;state.localRecordsReady=false;state.syncStatus='';
   sharedFoods=[];sharedActivities=[];privateDocumentMaps.clear();serverConfirmedPrivate.clear();state.privateServerReady=false;
   state.measureTypes=[...DEFAULT_MEASURE_TYPES];state.measureTypesLoaded=false;state.measureTypesError='';state.measureTypesPending=false;
   state.uid='';state.displayName='';state.email='';state.foods=[];state.activityLibrary=[];state.favorites={foods:{},activities:{}};state.favoritesLoaded=false;state.favoritesFromCache=true;state.favoritesPending=false;state.activityLibraryLoaded=false;state.activityLibraryFromCache=true;state.activityLibraryPending=false;state.foodsFromCache=false;state.weights=[];
@@ -254,11 +269,11 @@ function saveSharedLibraryChanges(previous,next,{collection,kind,cleanRecord,err
       {[kind]:patch},{merge:true});
   }
   trackWrite(batch.commit(),onWriteError);
-  for(const [id,on] of favoriteChanges){
+  if(!replica)for(const [id,on] of favoriteChanges){
     if(on)state.favorites[kind][id]=true;
     else delete state.favorites[kind][id];
   }
-  if(favoriteChanges.length){overlayPrivateFavorites();broadcast({library:true});}
+  if(!replica&&favoriteChanges.length){overlayPrivateFavorites();broadcast({library:true});}
   return true;
 }
 
@@ -297,7 +312,7 @@ function saveActivityLibraryChanges(previous,next,{onError=null}={}){
   });
   // Firestore queues local writes immediately. Keep the existing immediate
   // preview; authoritative listener snapshots still reconcile remote edits.
-  if(saved){
+  if(saved&&!replica){
     sharedActivities=next.map(item=>({...item}));
     overlayPrivateFavorites();broadcast({library:true});
   }
@@ -317,7 +332,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
       // never copy the whole collection or invalidate the chart.
       const changes=full?reconcileChanges(records,snapshot):snapshot.docChanges({includeMetadataChanges:false});
       const affected=applyDocumentChanges(records,changes);
-      const ready=snapshot.docs.length>0||!snapshot.metadata.fromCache;
+      const ready=snapshot.metadata.localReady!==undefined?snapshot.metadata.localReady:(snapshot.docs.length>0||!snapshot.metadata.fromCache);
       const firstLoad=ready&&!state[key+'Loaded'];
       if(ready)state[key+'Loaded']=true;
       const serverReadyChanged=notePrivateServer(key,snapshot.metadata.fromCache);
@@ -352,7 +367,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
         heightCm:Number.isFinite(details.heightCm)&&details.heightCm>=80&&details.heightCm<=250?details.heightCm:null,
         sex:['female','male'].includes(details.sex)?details.sex:null
       };
-      const ready=snapshot.exists()||!snapshot.metadata.fromCache;
+      const ready=snapshot.metadata.localReady===true||snapshot.exists()||!snapshot.metadata.fromCache;
       const threshold=Number.isFinite(values.waterFavouriteThreshold)&&values.waterFavouriteThreshold>=0?values.waterFavouriteThreshold:100;
       const graphDays=Number.isInteger(values.defaultGraphDays)&&values.defaultGraphDays>=7&&values.defaultGraphDays<=3650?values.defaultGraphDays:100;
       const configurationChanged=ready&&(threshold!==state.waterFavouriteThreshold||graphDays!==state.defaultGraphDays);
@@ -373,7 +388,7 @@ function watchPersonal(uid,epoch,streamEpoch=dataStreamEpoch){
 function watchMeasureTypes(epoch,streamEpoch){
   stopMeasureTypes=resilientSnapshot(sdkStore.doc(db,'sharedSettings','measureTypes'),{includeMetadataChanges:true},snapshot=>{
     if(epoch!==authEpoch||streamEpoch!==dataStreamEpoch)return;
-    if(snapshot.exists()||!snapshot.metadata.fromCache){
+    if(snapshot.metadata.localReady===true||snapshot.exists()||!snapshot.metadata.fromCache){
       state.measureTypes=resolveMeasureTypes(snapshot.exists()?snapshot.data().overrides:{});
       state.measureTypesLoaded=true;
     }
@@ -423,8 +438,8 @@ function watchFoods(uid,epoch){
     if(changed){sharedFoods=next;overlayPrivateFavorites();}
     state.foodsFromCache=snapshot.metadata.fromCache;
     state.pending=snapshot.metadata.hasPendingWrites;
-    state.initialRemoteFoods=true;
-    const modeChanged=state.mode!=='connected';
+    state.initialRemoteFoods=snapshot.metadata.localReady!==undefined?(snapshot.metadata.localReady||snapshot.size>0):true;
+    const modeChanged=state.mode!=='connected'&&!replica;
     if(modeChanged)state.mode='connected';
     if(changed)broadcast({library:true});else if(statusChanged||modeChanged)broadcast();
   },error=>handleAccountStreamError(error,epoch,streamEpoch));
@@ -435,7 +450,7 @@ function watchFoods(uid,epoch){
     const statusChanged=state.activityLibraryFromCache!==snapshot.metadata.fromCache||
       state.activityLibraryPending!==snapshot.metadata.hasPendingWrites;
     if(changed){sharedActivities=next;overlayPrivateFavorites();}
-    state.activityLibraryLoaded=true;
+    state.activityLibraryLoaded=snapshot.metadata.localReady!==undefined?(snapshot.metadata.localReady||snapshot.size>0):true;
     state.activityLibraryFromCache=snapshot.metadata.fromCache;
     state.activityLibraryPending=snapshot.metadata.hasPendingWrites;
     if(changed)broadcast({library:true});else if(statusChanged)broadcast();
@@ -446,6 +461,7 @@ function watchFoods(uid,epoch){
 }
 function accessDenied(error){return ['permission-denied','unauthenticated'].includes(error?.code);}
 function revokeMembership(error=''){
+  clearLocalIdentity(state.uid);
   if(state.mode==='not-authorized'&&!stopFoods)return;
   stopAccountSubscriptions();
   const identity={uid:state.uid,email:state.email,displayName:state.displayName};
@@ -471,7 +487,8 @@ function handleAccountStreamError(error,epoch,streamEpoch){
   },Math.min(60000,1000*2**Math.min(accessFailures++,6)));
 }
 function watchMembership(uid,epoch){
-  stopMember=resilientSnapshot(sdkStore.doc(db,'members',uid),{includeMetadataChanges:true},membership=>{
+  const membershipStore=remoteStore||sdkStore;
+  stopMember=resilientSnapshot(membershipStore.doc(db,'members',uid),{includeMetadataChanges:true},membership=>{
     if(epoch!==authEpoch)return;
     if(!membership.exists()||membership.data().active!==true){
       // An inconclusive cache response is not a server decision.
@@ -480,19 +497,26 @@ function watchMembership(uid,epoch){
     }
     // Never reinstate revoked access from a stale cached membership.
     if(state.mode==='not-authorized'&&membership.metadata.fromCache)return;
+    if(localDatabase){
+      if(state.mode==='not-authorized'&&membership.metadata.fromCache)return;
+      if(replica?.uid===uid){setRemoteAccess(!membership.metadata.fromCache||remoteAllowed);syncStatus(remoteAllowed?'connected':'checking-membership');}
+      else if(!membership.metadata.fromCache)activateLocal({uid,email:state.email,displayName:state.displayName},epoch,true);
+      return;
+    }
     if(!stopFoods){
       if(state.mode==='not-authorized'){state.mode='checking-membership';state.error='';broadcast();}
       watchFoods(uid,epoch);
     }
   },error=>{
     if(epoch===authEpoch&&accessDenied(error))revokeMembership(friendly(error));
-  });
+  },{store:membershipStore});
 }
 function locallyAuthorised(uid){
   try{return JSON.parse(localStorage.getItem('piechartLocalAccountV1')||'null')?.uid===uid;}
   catch{return false;}
 }
 function handleAuthUser(user){
+  if(localDatabase){handleLocalAuthUser(user);return;}
   if(user&&state.uid===user.uid){
     // A repeated notification for the same identity is not a new session.
     const email=user.email||'',displayName=user.displayName||'';
@@ -507,30 +531,101 @@ function handleAuthUser(user){
   setMode('checking-membership');watchMembership(user.uid,epoch);
   if(locallyAuthorised(user.uid)&&!stopFoods&&state.mode!=='not-authorized')watchFoods(user.uid,epoch);
 }
+async function activateLocal(identity,epoch,confirmed=false){
+  if(localActivation?.uid===identity.uid)return localActivation.task;
+  const ticket={uid:identity.uid};localActivation=ticket;
+  ticket.task=(async()=>{
+    let next,lastPending=-1;
+    try{
+      next=await AccountReplica.open({storage:localDatabase,uid:identity.uid,
+        channel:typeof BroadcastChannel==='function'?new BroadcastChannel('PieChartLocalRecordsV1'):null,
+        locks:navigator.locks||null,journal:localStorage,
+        onError:error=>{if(replica===next)reportLocalError(error);},
+        onStatus:()=>{if(replica===next){const ready=['weightsLoaded','watersLoaded','foodEntriesLoaded','activityDaysLoaded','stepDaysLoaded','targetsLoaded'].every(k=>state[k]===true);if(ready!==state.localHistoryReady||lastPending!==next.pending){state.localHistoryReady=ready;lastPending=next.pending;broadcast();}}}
+      });
+      if(epoch!==authEpoch||localActivation!==ticket||(!confirmed&&(retainedIdentity()?.uid!==identity.uid||explicitlySignedOut()))||(confirmed&&explicitlySignedOut())){next.close();return false;}
+      replica=next;sdkStore=replica.api;Object.assign(state,{uid:identity.uid,email:identity.email||'',displayName:identity.displayName||''});
+      state.localRecordsReady=true;state.mode='connected';state.syncStatus=confirmed?'connected':'connecting';state.error='';
+      saveLocalIdentity();
+      // Every UI-facing collection is restored through its normal adapter
+      // subscription. These synchronous local snapshots need no Firebase SDK.
+      watchFoods(identity.uid,epoch);
+      state.localHistoryReady=['weightsLoaded','watersLoaded','foodEntriesLoaded','activityDaysLoaded','stepDaysLoaded','targetsLoaded'].every(k=>state[k]===true);
+      broadcast();
+      if(confirmed)setRemoteAccess(true);
+      return true;
+    }catch(error){if(epoch===authEpoch){next?.close();state.error='Unable to open saved records: '+friendly(error);broadcast();}return false;}
+    finally{if(localActivation===ticket)localActivation=null;}
+  })();return ticket.task;
+}
+function handleLocalAuthUser(user){
+  if(!user){
+    // A remote credential may have expired or be missing. An established
+    // local account remains usable; only explicit local sign-out or confirmed
+    // loss of membership removes its authority.
+    if(replica){try{stopMember?.();}catch{}stopMember=null;replica.disconnect();remoteAllowed=false;syncStatus('sign-in-required');return;}
+    if(state.mode==='not-authorized')return;
+    if(state.uid){++authEpoch;stopSubscriptions();clearAccount();}
+    setMode('signed-out');return;
+  }
+  if(explicitlySignedOut()&&!replica){setMode('signed-out');return;}
+  if(replica?.uid===user.uid){
+    Object.assign(state,{email:user.email||'',displayName:user.displayName||''});saveLocalIdentity();
+    if(!stopMember){syncStatus('checking-membership');watchMembership(user.uid,authEpoch);}
+    return;
+  }
+  if(state.uid===user.uid&&stopMember)return;
+  if(replica&&hasUnsyncedWrites()){syncStatus('sign-in-required','Reconnect the saved Google account before switching; changes are waiting to sync.');replica.disconnect();remoteAllowed=false;sdkAuth.signOut(auth).catch(reportLocalError);return;}
+  const previous=state.uid;
+  ++authEpoch;const epoch=authEpoch;stopSubscriptions();clearAccount();accessFailures=0;
+  if(previous)clearLocalIdentity(previous);
+  state.uid=user.uid;state.email=user.email||'';state.displayName=user.displayName||'';
+  setMode('checking-membership');watchMembership(user.uid,epoch);
+}
 async function initialize(){
-  setMode('connecting');
-  try{
-    // Pinned modular SDK. No bundler, Firebase Hosting, or API server required.
-    const base='https://www.gstatic.com/firebasejs/13.3.0/';
-    const [core,authLib,storeLib]=await Promise.all([
-      import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
-    sdkAuth=authLib;sdkStore=storeLib;
-    app=core.initializeApp(firebaseConfig);
-    auth=authLib.getAuth(app);
-    db=storeLib.initializeFirestore(app,{localCache:storeLib.persistentLocalCache({cacheSizeBytes:storeLib.CACHE_SIZE_UNLIMITED,tabManager:storeLib.persistentMultipleTabManager()})});
-    authLib.onAuthStateChanged(auth,handleAuthUser,error=>{state.error=friendly(error);broadcast();});
-  }catch(error){setMode('error',friendly(error));}
+  if(remoteInitTask)return remoteInitTask;
+  if(!replica)setMode('connecting');else syncStatus('connecting');
+  remoteInitTask=(async()=>{
+    try{
+      const base='https://www.gstatic.com/firebasejs/13.3.0/';
+      const [core,authLib,storeLib]=await Promise.all([
+        import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+      sdkAuth=authLib;remoteStore=storeLib;if(!replica)sdkStore=storeLib;
+      app=core.initializeApp(firebaseConfig);auth=authLib.getAuth(app);
+      // Preserve the existing Firestore durable queue, including mutations
+      // already queued by an older installed release. The app's local replica
+      // is the primary store; this cache is used only by the remote transport.
+      db=storeLib.initializeFirestore(app,{localCache:storeLib.persistentLocalCache({cacheSizeBytes:storeLib.CACHE_SIZE_UNLIMITED,tabManager:storeLib.persistentMultipleTabManager()})});
+      authLib.onAuthStateChanged(auth,handleAuthUser,error=>{if(replica)syncStatus('sign-in-required',friendly(error));else{state.error=friendly(error);broadcast();}});
+    }catch(error){
+      if(replica)syncStatus('error',friendly(error));else setMode('error',friendly(error));
+      remoteInitTask=null;
+      if(remoteRetry===null)remoteRetry=setTimeout(()=>{remoteRetry=null;if(navigator.onLine)initialize();},15000);
+    }
+  })();return remoteInitTask;
 }
 async function signIn(){
   if(!state.configured)throw new Error('Firebase has not been configured.');
-  if(!auth)throw new Error('Firebase is still starting.');
-  try{state.error='';await sdkAuth.signInWithPopup(auth,new sdkAuth.GoogleAuthProvider());}
+  if(!auth){await initialize();if(!auth)throw new Error('Firebase is unavailable. Local records remain available.');}
+  try{state.error='';try{localStorage.removeItem(LOCAL_SIGNOUT_KEY)}catch{}await sdkAuth.signInWithPopup(auth,new sdkAuth.GoogleAuthProvider());}
   catch(error){state.error=friendly(error);broadcast();throw new Error(state.error);}
 }
 async function signOut(){
-  if(state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount())
-    throw new Error('Changes are waiting to sync. Reconnect before signing out.');
+  if(hasUnsyncedWrites())throw new Error('Changes are waiting to sync. Reconnect before signing out.');
+  if(localDatabase){
+    clearLocalIdentity(state.uid,true);++authEpoch;stopSubscriptions();clearAccount();setMode('signed-out');
+  }
   if(auth)await sdkAuth.signOut(auth);
+}
+async function bootstrapLocal(){
+  localLoading=true;
+  try{
+    localDatabase=await openLocalDatabase(indexedDB);
+    const identity=retainedIdentity();
+    if(identity?.uid&&typeof identity.uid==='string'&&!explicitlySignedOut())await activateLocal(identity,authEpoch);
+  }catch(error){state.error='Device-local record storage unavailable: '+friendly(error);broadcast();}
+  finally{localLoading=false;broadcast();window.dispatchEvent(new Event('piechart-local-ready'));}
+  if(configured)initialize();
 }
 function validateFoodEntry(payload){
   if(typeof payload.itemId!=='string'||!payload.itemId||typeof payload.name!=='string'||!payload.name||
@@ -718,13 +813,19 @@ function saveDetailsAndTargets(values){
   return true;
 }
 
-window.addEventListener('online',()=>{state.online=true;broadcast()});
+window.addEventListener('online',()=>{state.online=true;replica?.retry();if(configured&&!auth)initialize();broadcast()});
+window.addEventListener('storage',event=>{
+  if(localDatabase&&(event.key===LOCAL_ACCOUNT_KEY||event.key===LOCAL_SIGNOUT_KEY||event.key===null)&&(replica||localActivation)&&retainedIdentity()?.uid!==(replica?.uid||localActivation?.uid)){
+    ++authEpoch;stopSubscriptions();clearAccount();setMode('signed-out');
+  }
+});
 window.addEventListener('offline',()=>{state.online=false;broadcast()});
 // The release monitor must not refresh during a queued Firestore write,
 // including the interval before a metadata snapshot reports it.
 function hasUnsyncedWrites(){
-  return state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount();
+  return localLoading||!!replica?.pending||state.pending||state.activityLibraryPending||state.measureTypesPending||state.privatePending||pendingWritesForCurrentAccount();
 }
-window.PieChartDB={state,hasUnsyncedWrites,subscribe,signIn,signOut,changeMeasureType,reorderMeasureTypes,saveWaterFavouriteThreshold,saveDefaultGraphDays,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
+function retrySync(){state.error='';replica?.retry();if(configured&&!auth)initialize();broadcast();}
+window.PieChartDB={state,retrySync,get localLoading(){return localLoading;},hasUnsyncedWrites,subscribe,signIn,signOut,changeMeasureType,reorderMeasureTypes,saveWaterFavouriteThreshold,saveDefaultGraphDays,saveFavorite,saveFoodChanges,saveActivityLibraryChanges,recordWeight,deleteWeight,recordWater,deleteWaterEntry,recordFood,updateFoodEntry,deleteFoodEntry,saveActivity,deleteActivity,saveDetailsAndTargets};
 broadcast();
-if(configured)initialize();
+if(configured){if(typeof indexedDB!=='undefined')bootstrapLocal();else initialize();}

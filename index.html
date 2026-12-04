@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.126</title>
+  <title>Jules Berne's Pie Chart — v0.1.127</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.126.
+/* Jules Berne's Pie Chart — single visual system, v0.1.127.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -680,12 +680,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.126"></script><script src="calorie-budget.js?v=0.1.126"></script>
-<script src="piechart-shared.js?v=0.1.126"></script>
-<script src="piechart-entry-flows.js?v=0.1.126"></script>
-<script src="piechart-fdm-flows.js?v=0.1.126"></script>
-<script src="piechart-chart-data.js?v=0.1.126"></script>
-<script>/* PieChart v0.1.126 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.127"></script><script src="calorie-budget.js?v=0.1.127"></script>
+<script src="piechart-shared.js?v=0.1.127"></script>
+<script src="piechart-entry-flows.js?v=0.1.127"></script>
+<script src="piechart-fdm-flows.js?v=0.1.127"></script>
+<script src="piechart-chart-data.js?v=0.1.127"></script>
+<script>/* PieChart v0.1.127 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -714,6 +714,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   let graphDaysPreference=100;
   const MIN_DAYS=7;
   const portraitView=window.matchMedia('(orientation:portrait)');
+  let chartStarted=false,deferredLocalEntry=null;
   let chartRoot=svg;
 
 
@@ -860,8 +861,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     draw();
   }
   const dayUTC=d=>Date.parse(d+'T00:00:00Z');
-  // Firestore already stores private history in persistent IndexedDB. Keep one
-  // in-memory derived timeline and recompute only dates affected by document
+  // The device-local record adapter restores private history independently
+  // of Firebase. Keep one in-memory derived timeline and recompute only dates affected by document
   // changes. Unrelated library, favourite, and metadata events do no graph work.
   let lastGraphRevision=-1;
   const historyModel=window.PieChartChartData.createTimelineModel({
@@ -893,6 +894,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     return true;
   }
   function resetDisplayedAccount({forget=true}={}){
+    deferredLocalEntry=null;
     if(displayedUid){if(forget)forgetLocalAccount(displayedUid);discardAccountViews();}
     if(graphRefreshFrame){cancelAnimationFrame(graphRefreshFrame);graphRefreshFrame=0;}
     displayedUid='';restoredGraph=null;sourceState=null;
@@ -927,7 +929,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         dailyTotals:state.stepDaysPending,targets:state.targetsPending};
       const explainedLocalWrites=!!retained?.sourceState&&delta.kinds.size>0&&
         [...delta.kinds].every(kind=>pendingByKind[kind]===true);
-      if(initial&&retained&&differs&&state.privateServerReady===false&&!explainedLocalWrites)return;
+      if(initial&&retained&&differs&&state.privateServerReady===false&&!state.localHistoryReady&&!explainedLocalWrites)return;
       if(initial&&!retained)delta.all=true;
       clearPendingGraphChanges();
       const unchanged=!delta.all&&!delta.dates.size&&!rollover;
@@ -952,9 +954,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     });
     DATA=result.rows;weighed=result.weighed;
     daysVisible=Math.max(MIN_DAYS,Math.min(daysVisible,DATA.length));
-    if(result.redrawNeeded){
-      if(result.all)draw();else repaintChangedSeries(kinds);
-    }else if(result.dates.has(activeDate()))updateMetrics(DATA.find(d=>d.date===activeDate()));
+    if(result.redrawNeeded)draw();
+    else if(result.dates.has(activeDate()))updateMetrics(DATA.find(d=>d.date===activeDate()));
   }
   window.addEventListener('piechart-db-state',e=>{
     const state=e.detail;
@@ -1329,35 +1330,40 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       referenceLine(layer,budgetLines.lower,x,y,colors.calories);
     }
   }
-  function repaintChangedSeries(kinds){
-    if(!geometry||!current.length||!svg.querySelector('[data-series]')){draw();return;}
-    const previous=current;
-    const next=rangeData();
-    if(previous.length!==next.length||previous[0]?.date!==next[0]?.date||
-       previous.at(-1)?.date!==next.at(-1)?.date){draw();return;}
-    current=next;
-    scales=metricScales(current);
-    const visible=keys.filter(shown);
-    const series=window.PieChartChartData.affectedBands(kinds);
-    if(series===null){draw();return;}
-    const {edges,slotWidths,pw,ph,x,y}=geometry;
-    for(const k of series){
-      if(!shown(k))continue;
-      const layer=svg.querySelector('[data-series="'+k+'"]');
-      const index=visible.indexOf(k);
-      if(!layer||index<0){draw();return;}
-      layer.replaceChildren();
-      paintSeriesBand(layer,k,index,visible,edges,slotWidths,x,y,pw,ph);
-    }
-    updateMetrics(DATA.find(d=>d.date===activeDate()));
-    positionMetricButtons();
+  // Compare visible outputs, not notifications or source-record revisions.
+  // A changed record may round to the same plotted value, affect only today,
+  // or be outside the visible range. None requires rebuilding the SVG.
+  let renderedLayout='',renderedBands=new Map(),renderedMarkerKey='';
+  function bandSignature(k,rows){
+    const fields=rows.map(d=>[valueFor(k,d),goalFor(k,d),
+      ...(k==='calories'?[d.budgetLow,d.budgetHigh]:k==='steps'?[d.activityCount,d.activityMinutes]:[])]);
+    const nearby=k==='weight'?weighed.filter(w=>w.t<dayUTC(localDay())&&
+      w.t>=dayUTC(rows[0].date)-13*MS_DAY&&w.t<=dayUTC(rows.at(-1).date)+13*MS_DAY):null;
+    return JSON.stringify([fields,nearby]);
   }
   function draw(){
-    if(!DATA.length)return;
-    current=rangeData();
-    if(!current.length)return;
+    if(!chartStarted||!DATA.length)return;
+    const next=rangeData();if(!next.length)return;
     const r=host.getBoundingClientRect();
     const width=Math.max(200,Math.round(r.width)),height=Math.max(180,Math.round(r.height));
+    const visible=keys.filter(shown);
+    const layout=JSON.stringify([width,height,window.innerWidth>window.innerHeight,visible,
+      next[0].date,next.at(-1).date,next.length,livePersonalMode]);
+    const signatures=new Map(visible.map(k=>[k,bandSignature(k,next)]));
+    const changed=visible.filter(k=>renderedBands.get(k)!==signatures.get(k));
+    current=next;
+    if(layout===renderedLayout&&geometry&&svg.querySelector('[data-series]')){
+      if(changed.length){
+        scales=metricScales(current);
+        const {edges,slotWidths,pw,ph,x,y}=geometry;
+        for(const k of changed){const layer=svg.querySelector('[data-series="'+k+'"]');
+          if(layer){layer.replaceChildren();paintSeriesBand(layer,k,visible.indexOf(k),visible,edges,slotWidths,x,y,pw,ph);}}
+        renderedBands=signatures;
+      }
+      svg.querySelector('#date-preview')?.remove();
+      renderChartDateMarker();updateViewedMetrics();return;
+    }
+    renderedLayout=layout;renderedBands=signatures;
     const ml=0,mr=0,mt=0,mb=clamp(height*.05,22,36);
     const pw=width-ml-mr,ph=height-mt-mb;
     const n=current.length,slot=pw/Math.max(1,n);
@@ -1369,9 +1375,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     scales=metricScales(current);
     if(!shown(focusedAxis))focusedAxis=keys.find(shown)||null;
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
-    svg.replaceChildren();chartRoot=svg;gradientDefs();
+    svg.replaceChildren();renderedMarkerKey='';chartRoot=svg;gradientDefs();
     const defs=svg.querySelector('defs');
-    const visible=keys.filter(shown),bandH=ph/Math.max(1,visible.length);
+    const bandH=ph/Math.max(1,visible.length);
     const seriesLayer=el('g',{'aria-label':'Individual daily records in independent chart bands'});
     for(let i=0;i<visible.length;i++){
       const k=visible[i],top=mt+i*bandH;
@@ -1391,6 +1397,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     el('line',{x1:0,y1:mt+ph+1,x2:pw,y2:mt+ph+1,stroke:'#aab1be','stroke-width':1},dateAxis);
     el('rect',{x:0,y:mt,width:pw,height:ph,fill:'transparent','pointer-events':'all'},chartRoot).classList.add('interaction-area');
     renderChartDateMarker();
+    updateViewedMetrics();
+    positionMetricButtons();
+  }
+  function updateViewedMetrics(){
     const viewedDate=activeDate();
     const savedRow=DATA.find(d=>d.date===viewedDate);
     const viewedRow=(savedRow?.partial&&viewedDate<localDay()?{...savedRow,budget:null,budgetLow:null,budgetHigh:null}:savedRow)||{
@@ -1401,7 +1411,6 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       fibreGoal:liveDbState?.targets?.fibre??DATA.at(-1)?.fibreGoal??null
     };
     updateMetrics(viewedRow);
-    positionMetricButtons();
   }
   const WATER_CONFIRMATION_MS=2600;
   let waterConfirmationTimer=0;
@@ -1433,7 +1442,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   function safe(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   function updateMetrics(d){
     if(!d)return;
-    const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+    const put=(id,value)=>{const node=document.getElementById(id);if(node&&node.textContent!==String(value))node.textContent=value;};
     const pct=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?Math.round(a/b*100)+'%':'—';
     // Fraction is only meaningful for metrics with defined targets/budgets.
     // Above-target values fill the bar completely, without pretending the
@@ -1442,8 +1451,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const node=document.querySelector('.metric[data-key="'+k+'"]');
       if(!node)return;
       if(Number.isFinite(actual)&&Number.isFinite(target)&&target>0){
-        node.style.setProperty('--ratio',String(clamp(actual/target,0,1)));
-      } else node.style.setProperty('--ratio','0');
+        const value=String(clamp(actual/target,0,1));if(node.style.getPropertyValue('--ratio')!==value)node.style.setProperty('--ratio',value);
+      } else if(node.style.getPropertyValue('--ratio')!=='0')node.style.setProperty('--ratio','0');
     };
     if(livePersonalMode){
       const latest=[...DATA].reverse().find(r=>r.date<=activeDate()&&Number.isFinite(r.weight));
@@ -1456,16 +1465,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       put('water-target','');
       put('steps-percent',pct(d.steps,d.stepsGoal));
       put('steps-reading',Number.isFinite(d.steps)?(d.stepsAdditionalEstimated?'≈':'')+fmt(d.steps)+' steps':'Not recorded');
-      document.getElementById('steps-reading').title=d.stepsAdditionalMeasured||d.stepsAdditionalEstimated?
+      const stepTitle=d.stepsAdditionalMeasured||d.stepsAdditionalEstimated?
         'Includes '+fmt(d.stepsAdditionalMeasured)+' accurately entered additional activity steps and '+
         fmt(d.stepsAdditionalEstimated)+' estimated additional steps. Health Connect steps remain unchanged.':'';
+      const stepReading=document.getElementById('steps-reading');if(stepReading.title!==stepTitle)stepReading.title=stepTitle;
       put('steps-target',Number.isFinite(d.stepsGoal)?'Target '+fmt(d.stepsGoal):'');
       const activityBadge=document.getElementById('step-activity-badge');
-      if(activityBadge){activityBadge.hidden=!d.activityCount;
-        activityBadge.textContent=d.activityCount?'● '+d.activityCount:'';
-        activityBadge.title=d.activityCount+' recorded activities, '+
+      if(activityBadge){if(activityBadge.hidden!==!d.activityCount)activityBadge.hidden=!d.activityCount;
+        const text=d.activityCount?'● '+d.activityCount:'';if(activityBadge.textContent!==text)activityBadge.textContent=text;
+        const title=d.activityCount+' recorded activities, '+
           (Number.isFinite(d.activityMinutes)?d.activityMinutes+' recorded minutes':'duration not recorded')+
-          ' on '+activeDate();}
+          ' on '+activeDate();if(activityBadge.title!==title)activityBadge.title=title;}
       for(const key of ['protein','fibre']){
         const value=d[key],goal=d[key+'Goal'];
         const percentage=pct(value,goal);
@@ -1490,12 +1500,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       put('calories-reading',Number.isFinite(cal)?(d.incompleteNutrients?.includes('calories')?'≥ ':'')+fmt(cal)+' kcal':'Not recorded');
       put('calories-target',budgetMessage);
       const targetNote=document.getElementById('calories-target');
-      if(targetNote)targetNote.title=budgetAvailable&&d.budgetSource==='noom'?
+      const budgetTitle=budgetAvailable&&d.budgetSource==='noom'?
         'Historical calorie budget recorded in Noom (not recalculated).':budgetAvailable?
         'Estimated daily calorie aim (not a clinical prescription). '+
         (d.budgetActivityBasis||'2023 energy requirements; activity information incomplete.')+
         ' Range reflects goal intensity and uncertainty in activity, not a statistical confidence interval.':
         'Provide a private weigh-in, date of birth, height, sex, and a weight goal in Details & Targets. Low intake goals require professional review.';
+      if(targetNote&&targetNote.title!==budgetTitle)targetNote.title=budgetTitle;
       for(const key of ['fats','carbs']){
         put(key+'-percent',Number.isFinite(d[key])?(d.incompleteNutrients?.includes(key)?'≥ ':'')+fmt(d[key])+'g':'—');
         put(key+'-reading',Number.isFinite(d[key])?(selectedDay?niceDate(activeDate())+' intake':"Today's intake"):'Not recorded');put(key+'-target','');
@@ -1709,10 +1720,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     return current[index]?.date||null;
   }
   function renderChartDateMarker(){
-    svg.querySelector('#chart-date-marker')?.remove();
     const popup=document.getElementById('chart-date-popup');
     const day=datePreviewDay||selectedDay;
     const index=day?current.findIndex(d=>d.date===day):-1;
+    const key=JSON.stringify([day,index,datePickMode,geometry?.width,geometry?.height,DATA[0]?.date,localDay()]);
+    if(renderedMarkerKey===key&&(index<0||svg.querySelector('#chart-date-marker')))return;
+    renderedMarkerKey=key;
+    svg.querySelector('#chart-date-marker')?.remove();
     if(index<0||!geometry){popup.hidden=true;return;}
     const x=geometry.x(index),width=geometry.width;
     const marker=el('g',{id:'chart-date-marker','pointer-events':'none','aria-hidden':'true'});
@@ -2057,7 +2071,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.126';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.127';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2427,7 +2441,20 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const measureName=label=>String(label||'');
   const unitOf=item=>isRecipe(item)?'g':item.baseUnit==='mL'?'mL':'g';
   const measureOption=(m,item)=>`${measureName(m.label)} (${roundFood(Number(m.amount))} ${unitOf(item)} each)`;
+  function waitForLocalRecords(action){
+    const identity=localAccount();
+    if(!identity?.uid)return false;
+    const adapter=window.PieChartDB;
+    if(adapter&&!adapter.localLoading)return false;
+    deferredLocalEntry={uid:identity.uid,action};
+    return true;
+  }
+  window.addEventListener('piechart-local-ready',()=>{
+    const pending=deferredLocalEntry;deferredLocalEntry=null;
+    if(pending&&localAccount()?.uid===pending.uid)pending.action();
+  });
   function openFoodRecord(item,origin='food'){
+    if(waitForLocalRecords(()=>openFoodRecord(item,origin)))return;
     const db=window.PieChartDB;
     if(!db||db.state.mode!=='connected'||!db.state.uid){
       showEntry('Recording unavailable','<div class="entry-form"><p>Sign in with an authorised account to record food.</p><button type="button" class="entry-cancel" id="food-record-close">Close</button></div>');
@@ -2581,6 +2608,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     return line;
   }
   function openFoodDiary(origin='food'){
+    if(waitForLocalRecords(()=>openFoodDiary(origin)))return;
     const db=window.PieChartDB;
     if(!db||db.state.mode!=='connected'||!db.state.uid){
       showEntry('Food diary','<div class="entry-form"><p>Sign in to see your private food records.</p><button type="button" class="entry-cancel" id="diary-close">Back</button></div>');
@@ -2949,6 +2977,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
 
   function openFoodLibrary(scanImmediately=false,diaryMode=false,scanRestore=null,origin='food'){
+    if(waitForLocalRecords(()=>openFoodLibrary(scanImmediately,diaryMode,scanRestore,origin)))return;
     scanImmediately=scanImmediately===true;
     const diaryDate=diaryMode===true?activeDate():null;
     const diaryDb=diaryDate?window.PieChartDB:null;
@@ -3274,6 +3303,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             // This is an imported total, not a fabricated editable serving.
           }));
         }
+        if(diaryDb.state.foodEntriesLoaded===false||diaryDb.state.stepDaysLoaded===false||(waterView&&diaryDb.state.watersLoaded===false)){const notice=document.createElement('div');notice.className='food-diary-empty';notice.textContent='Local history is still being established; additional entries may exist.';diaryRows.append(notice);if(!items.length&&!(waterView?historicalWater:known.length))return;}
         if(!items.length&&!(waterView?historicalWater:known.length)){const empty=document.createElement('div');empty.className='food-diary-empty';
           empty.textContent='Nothing recorded for this date yet.';diaryRows.append(empty);return;}
         for(const entry of items){
@@ -4583,6 +4613,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const activityTypes=activityMath.TYPES;
   const stepActivities=new Set(Object.keys(activityTypes).filter(k=>activityTypes[k].steps));
   function openActivityLibrary(diaryMode=true){
+    if(waitForLocalRecords(()=>openActivityLibrary(diaryMode)))return;
     const db=window.PieChartDB;
     if(!livePersonalMode||db?.state.mode!=='connected'){
       showEntry('Activity library','<div class="entry-form"><p>Sign in with an authorised account to record or save activities.</p><button type="button" class="entry-cancel" id="activity-close">Back</button></div>');
@@ -4636,7 +4667,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         recorded.replaceChildren();
         const list=(db.state.activityDays||[]).filter(a=>a.date===viewingDate)
           .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id||'').localeCompare(String(b.id||'')));
-        if(!list.length){const empty=document.createElement('div');empty.className='activity-log-empty';empty.textContent='No activities recorded for this date.';recorded.append(empty);}
+        if(!list.length){const empty=document.createElement('div');empty.className='activity-log-empty';empty.textContent=window.PieChartDB?.state.activityDaysLoaded===false?'Local activity history is still being established.':'No activities recorded for this date.';recorded.append(empty);}
         for(const a of list){
           recorded.append(recordedDiaryRow({
             name:a.name||a.type,
@@ -4887,6 +4918,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     update();
   }
   function openEntry(type){
+    if(waitForLocalRecords(()=>openEntry(type)))return;
     const today=DATA.find(d=>d.date===activeDate())||DATA.at(-1);
     const db=window.PieChartDB;
     const storeLive=livePersonalMode&&db?.state.mode==='connected';
@@ -4945,6 +4977,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
   }
   function openTargetsPage(){
+    if(waitForLocalRecords(()=>openTargetsPage()))return;
     const state=window.PieChartDB?.state;
     if(!state||state.mode!=='connected'){
       showEntry('Details & Targets','<div class="entry-form"><p>Sign in to an authorised account to save your details and targets.</p><button class="entry-cancel" type="button" id="targets-close">Close</button></div>');
@@ -5126,6 +5159,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     </div>`);
   }
   function openConfigurationPage(){
+    if(waitForLocalRecords(()=>openConfigurationPage()))return;
     const db=window.PieChartDB;
     showEntry('Configuration',`<div class="entry-form"><label for="water-favourite-threshold">Food favourites water exclusion threshold (mL)</label><input id="water-favourite-threshold" type="number" min="0" step="any" inputmode="decimal"><label for="default-graph-days">Default graph days</label><input id="default-graph-days" type="number" min="7" max="3650" step="1" inputmode="numeric"><p id="configuration-status" role="status"></p></div>`);
     const field=document.getElementById('water-favourite-threshold'),status=document.getElementById('configuration-status');
@@ -5149,6 +5183,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(db?.subscribe)entryCleanup=db.subscribe(render);else render({});
   }
   function openMeasureTypesPage(){
+    if(waitForLocalRecords(()=>openMeasureTypesPage()))return;
     const db=window.PieChartDB;
     showEntry('Measure Types',`<div class="entry-form"><div id="measure-type-rows"></div>
       <div class="food-measure-row measure-type-add-row"><input id="measure-type-new" aria-label="New measure type" placeholder="New measure type"><button type="button" class="food-secondary-action" id="measure-type-add">Add</button></div>
@@ -5196,6 +5231,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(db?.subscribe)entryCleanup=db.subscribe(render);else render({});
   }
   function openAccountPage(){
+    if(waitForLocalRecords(()=>openAccountPage()))return;
     showEntry('Account',`<div class="entry-form account-page">
       <p id="pie-db-summary" class="entry-note" aria-live="polite">Checking database…</p>
       <p id="pie-db-identity" class="entry-note" style="overflow-wrap:anywhere"></p>
@@ -5224,17 +5260,18 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         'signed-out':'Not signed in. Food changes remain device-local.',
         'checking-membership':'Checking account access…',
         'not-authorized':'This Google account does not have access yet.',
-        connected:'Connected to shared food library ('+state.foods.length+' records)'+
-          (state.foodsFromCache?' · cached/offline view':' · server connected')+
-          (state.pending?' · changes awaiting sync':'')+'.',
+        connected:'Device-local records ('+state.foods.length+' food library records). '+
+          (state.online===false?'Offline.':state.syncStatus==='connected'?'Synchronising with Firebase.':state.syncStatus==='sign-in-required'?'Reconnect Google to synchronise.':state.syncStatus==='error'?'Sync unavailable; local records remain usable.':'Background connection pending.')+
+          (window.PieChartDB?.hasUnsyncedWrites()?' Changes awaiting sync.':''),
         error:'Database connection error.'};
       dbStatus.textContent=descriptions[state.mode]||state.mode;
       dbMessage.textContent=state.error||state.connectionError||'';
       if(state.uid)dbIdentity.textContent=(state.displayName||state.email||'Google account')+' · User ID: '+state.uid;
-      if(state.mode==='signed-out')makeButton('Sign in with Google',async()=>{
+      if(state.mode==='signed-out'||state.syncStatus==='sign-in-required')makeButton('Sign in with Google',async()=>{
         dbMessage.textContent='';
         try{await window.PieChartDB.signIn()}catch(e){dbMessage.textContent=e.message;}
       });
+      if(state.uid&&state.mode==='connected'&&(state.syncStatus==='error'||state.error))makeButton('Retry synchronisation',()=>window.PieChartDB.retrySync?.());
       if(state.uid)makeButton('Sign out',async()=>{
         try{await window.PieChartDB.signOut()}catch(e){dbMessage.textContent=e.message;}
       });
@@ -5268,18 +5305,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     });
   }
   document.querySelector('.settings-button:not(.date-button)').addEventListener('click',openSettingsPage);
-  let previousGraphSize='';
-  new ResizeObserver(()=>{
-    const rect=host.getBoundingClientRect();
-    const size=Math.round(rect.width)+'x'+Math.round(rect.height);
-    if(size!==previousGraphSize){previousGraphSize=size;draw();}
-  }).observe(host);
-  portraitView.addEventListener('change',()=>requestAnimationFrame(draw));
+  let layoutFrame=0;
+  function scheduleLayout(){if(!layoutFrame)layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;draw();});}
+  new ResizeObserver(scheduleLayout).observe(host);
+  portraitView.addEventListener('change',scheduleLayout);
   const retainedAccount=localAccount();
+  chartStarted=true;
   if(!restoreLocalGraph(retainedAccount))draw();
   else if(retainedAccount)rememberLocalAccount(retainedAccount);
-  const initialRect=host.getBoundingClientRect();
-  previousGraphSize=Math.round(initialRect.width)+'x'+Math.round(initialRect.height);
   function handleFoodScanForeground(){
     if(document.hidden){if(liveFoodScanRequest)scanWentAway=true;return;}
     reconcileFoodScanHandoff();
@@ -5293,7 +5326,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.126" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.126"></script>
+<script src="piechart-updates.js?v=0.1.127" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.127"></script>
 </body>
 </html>
