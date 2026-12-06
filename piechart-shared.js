@@ -60,7 +60,15 @@
     const amount=servingAmount(item,latest.quantity,unit);
     return Number.isFinite(amount)&&amount>0&&amount<=100000?{unit,quantity:latest.quantity}:null;
   };
+  // Fractions and tenths share one monotonic scrub scale; equivalent
+  // representations (1/2 and 0.5) are the same stored quantity.
+  const servingSteps=[.1,.2,1/4,.3,1/3,.4,1/2,.6,2/3,.7,3/4,.8,.9,1];
+  const snapServingQuantity=value=>{
+    if(value>=1)return Math.round(value);
+    return servingSteps.reduce((nearest,n)=>Math.abs(n-value)<Math.abs(nearest-value)?n:nearest);
+  };
   window.PieChartShared=Object.freeze({
+    snapServingQuantity,
     round,kcalToKj,kjToKcal,localDay,validDay,
     isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount,previousFoodServing
   });

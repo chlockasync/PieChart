@@ -35,3 +35,8 @@ test('measured output supports gram and millilitre servings',()=>{
   assert.equal(servingAmount(recipe,75,'base',500),75);
  }
 });
+test('serving scrub includes fractions, tenths and whole quantities',()=>{
+ const {snapServingQuantity}=window.PieChartShared;
+ for(const n of [.1,.2,1/4,.3,1/3,.4,1/2,.6,2/3,.7,3/4,.8,.9,1,2,3,4])assert.equal(snapServingQuantity(n),n);
+ assert.equal(snapServingQuantity(2.4),2);
+});
