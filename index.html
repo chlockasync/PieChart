@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.135</title>
+  <title>Jules Berne's Pie Chart — v0.1.136</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.135.
+/* Jules Berne's Pie Chart — single visual system, v0.1.136.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -583,7 +583,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fdm-measures .food-measure-row{grid-template-columns:22px 22px minmax(82px,0.8fr) minmax(0,1.2fr) 64px;align-items:center;gap:4px}
 .fdm-measures .food-measure-amount{display:contents}
 .food-measure-unit{display:none}
-.food-serving-conversion{grid-column:3/5;display:flex;align-items:center;gap:8px;font-size:12px;color:#53657a}.food-serving-conversion input{max-width:96px}.food-serving-conversion[hidden]{display:none}
+#food-measures .food-measure-row{grid-template-columns:22px 22px minmax(0,1fr) minmax(100px,1fr) 64px}
 .fdm-measures .measure-picker .measure-name{padding-left:5px;padding-right:22px}
 .fdm-measures .measure-picker .measure-toggle{width:20px}
 .fdm-measures .food-measure-row:first-child .measure-remove{visibility:hidden}
@@ -718,12 +718,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.135"></script><script src="calorie-budget.js?v=0.1.135"></script>
-<script src="piechart-shared.js?v=0.1.135"></script>
-<script src="piechart-entry-flows.js?v=0.1.135"></script>
-<script src="piechart-fdm-flows.js?v=0.1.135"></script>
-<script src="piechart-chart-data.js?v=0.1.135"></script>
-<script>/* PieChart v0.1.135 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.136"></script><script src="calorie-budget.js?v=0.1.136"></script>
+<script src="piechart-shared.js?v=0.1.136"></script>
+<script src="piechart-entry-flows.js?v=0.1.136"></script>
+<script src="piechart-fdm-flows.js?v=0.1.136"></script>
+<script src="piechart-chart-data.js?v=0.1.136"></script>
+<script>/* PieChart v0.1.136 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2120,7 +2120,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.135';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.136';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2583,8 +2583,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           waterMl:entry.waterMl,nutrition:entry.nutrition,
           snapshotBasis:entry.snapshotBasis,source:'food-library'},origin==='water'?{onWriteError:announceWaterSyncFailure}:undefined);
         if(origin==='water'&&entry.waterMl>0)confirmWaterRecorded();
-        // Return to the selected day's food diary, including after a saved FDM.
-        dismissEntry();openFoodDiary(origin);
+        // Direct serving records return home; other forms return to their origin.
+        if(directMeasure)dismissEntry();else backEntry();
       }catch(error){alert.textContent=error.message;}
     });
     if(directMeasure)form.requestSubmit();
@@ -2707,7 +2707,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const nutrition=Object.fromEntries([...nutrientKeys,'energyKj'].map(k=>[k,roundFood(basis.nutrition[k]*factor)]));
       try{if(db.state.uid!==uid)throw new Error('Account changed. Reopen your diary.');
         db.updateFoodEntry(entry.id,{date,quantity:qty,nutrition,waterMl:roundFood(basis.waterMl*factor),snapshotBasis:basis});
-        dismissEntry();openFoodDiary(origin);
+        backEntry();
       }catch(e){error.textContent=e.message;}
     });
   }
@@ -2829,7 +2829,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       fields[field.id]={value:field.value,checked:field.checked};
     });
     const measures=Array.from(form.querySelectorAll('#food-measures .food-measure-row')).map(row=>({
-      ...(row.snapshotFoodMeasure?.()||{label:row.querySelector('.measure-name')?.value||'',amount:row.querySelector('.measure-grams')?.value||''})
+      label:row.querySelector('.measure-name')?.value||'',amount:row.querySelector('.measure-grams')?.value||''
     }));
     return {fields,measures,scroll:entryContent.scrollTop,testNutrition:form.dataset.testNutrition==='true'};
   }
@@ -2871,7 +2871,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     for(const b of form.querySelectorAll('[data-base-unit]'))b.setAttribute('aria-pressed',String(b.dataset.baseUnit===suffix));
     for(const row of form.querySelectorAll('.food-measure-row')){
       row.querySelector('.food-measure-unit').textContent=suffix;row.querySelector('.fdm-quantity-picker')?.refreshQuantity();
-      row.querySelector('.measure-grams').setAttribute('aria-label','Serving quantity');row.refreshFoodConversion?.();
+      row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one serving measure');
     }
   }
   function launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status,recipe,search,fibreEstimate,waterTouched}){
@@ -3386,30 +3386,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         paintDiary();
       });
       entryCleanup=()=>{stopDiaryUpdates?.();cleanupLookup?.();};
+      entryResume=()=>{render();paintDiary();};
       paintDiary();
     }
     if(scanImmediately)document.getElementById('food-camera').click();
     function offerFdmSaveActions(kind,options){
       return offerLibrarySaveActions({kind,...options,
         normalizeName:foodCapitalCase});
-    }
-    // Reset the shared search after a save; an ingredient returns to its unfinished recipe.
-    function readyForNextFoodSearch({focusSearch=true}={}){
-      abandonCurrentFoodScan();
-      stopBarcodeScan();clearTimeout(foodSearchTimer);foodFetchGeneration++;
-      libraryViews.reset();
-      compose.onsubmit=null;review.onsubmit=null;
-      compose.replaceChildren();review.replaceChildren();
-      entryHeading.textContent=diaryDate?diaryTitle:'Food library';
-      if(diaryDate)setDailyNavigation(diaryKind);
-      entryContent.scrollTop=0;
-      mainSearch.clear();render();
-      requestAnimationFrame(()=>{
-        if(focusSearch&&input.isConnected&&!entryBackdrop.hidden&&libraryViews.current==='browse'){
-          input.focus({preventScroll:true});
-          entryContent.scrollTop=0;
-        }
-      });
     }
     // Shared five-card nutrient presentation for all FDM editors. Food Items
     // have editable per-100 figures; recipes show calculated whole-recipe totals.
@@ -3648,7 +3631,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           if(approvedFoods.some(x=>isRecipe(x)&&x.recipeError))throw new Error('This change would break a saved recipe.');
           if(!persistApprovedFoodItems(previous))throw new Error('Could not save this recipe on this device.');
         }catch(error){approvedFoods=previous;refreshRecipes();alert.textContent=error.message;return error.message;}
-        readyForNextFoodSearch();
+        backLibraryView();
         return true;
       }
       const recipeSave=window.PieChartFdmFlows.createSaveDecision();
@@ -3753,8 +3736,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           host.insertBefore(row,others[index]||null);
         });
       }
-      attachFdmQuantityPicker(row.querySelector('.measure-grams'));
-      row.insertBefore(row.querySelector('.food-measure-amount'),picker);
+      const foodMeasure=host.id==='food-measures';
+      attachFdmQuantityPicker(row.querySelector('.measure-grams'),foodMeasure?row.querySelector('.food-measure-unit'):null);
+      if(!foodMeasure)row.insertBefore(row.querySelector('.food-measure-amount'),picker);
       host.append(row);return row;
     }
     function openFoodReview(item,isLocal,onSaved=null,snapshotRecipe=null,scanRestore=null){
@@ -4115,21 +4099,18 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       document.getElementById('food-name').addEventListener('input',invalidateFibreEstimate);
       document.getElementById('food-base-unit').addEventListener('change',invalidateFibreEstimate);
       refreshMeasureTypes();
-      const addFoodMeasure=(label='',amount='',savedQuantity=null,savedUnitAmount=null)=>{
-        const basis=()=>document.getElementById('food-base-unit').value;
-        const row=appendMeasureRow(label,label&&label!==basis()?(savedQuantity??1):amount,document.getElementById('food-measures'),measure=>{const draft=collectFoodDraft();if(draft&&measure)recordFdm(draft,measure);},null,()=>[basis(),...(window.PieChartDB?.state.measureTypes||[]).filter(x=>!/^g$|^ml$/i.test(x))]);
-        const conversion=document.createElement('label');conversion.className='food-serving-conversion';
-        const caption=document.createElement('span'),value=document.createElement('input');value.type='number';value.min='0.001';value.step='any';value.inputMode='decimal';value.value=label&&label!==basis()?(savedUnitAmount??amount):'';value.setAttribute('aria-label','Amount in one named measure');
-        conversion.append(caption,value);row.append(conversion);
-        const name=row.querySelector('.measure-name'),qty=row.querySelector('.measure-grams');
-        const update=()=>{conversion.hidden=!name.value.trim()||name.value.trim()===basis();caption.textContent=basis()+' per '+name.value.trim();if(!conversion.hidden&&!qty.value){qty.value='1';qty.dispatchEvent(new Event('input',{bubbles:true}));}};
-        name.addEventListener('input',update);name.addEventListener('change',update);row.refreshFoodConversion=update;
-        row.readFoodMeasure=()=>({label:name.value.trim(),amount:Number(qty.value)*(conversion.hidden?1:Number(value.value)),...(!conversion.hidden?{quantity:Number(qty.value),unitAmount:Number(value.value)}:{})});
-        row.snapshotFoodMeasure=()=>({label:name.value,amount:qty.value,rawQuantity:qty.value,rawUnitAmount:value.value});
-        row.restoreFoodMeasure=m=>{name.value=m.label;update();qty.value=m.rawQuantity??(conversion.hidden?m.amount:(m.quantity??1));value.value=m.rawUnitAmount??(conversion.hidden?'':(m.unitAmount??m.amount));qty.dispatchEvent(new Event('input',{bubbles:true}));};
-        update();return row;
+      const addFoodMeasure=(label='',amount='')=>{
+        const row=appendMeasureRow(label,amount,document.getElementById('food-measures'),measure=>{const draft=collectFoodDraft();if(draft&&measure)recordFdm(draft,measure);});
+        // Existing v135 scan drafts may contain the temporary two-quantity layout.
+        row.restoreFoodMeasure=m=>{
+          row.querySelector('.measure-name').value=m.label;
+          const qty=row.querySelector('.measure-grams');
+          qty.value=m.rawQuantity!==undefined&&m.rawUnitAmount!==undefined&&m.rawUnitAmount!==''?String(Number(m.rawQuantity)*Number(m.rawUnitAmount)):m.amount;
+          qty.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        return row;
       };
-      for(const m of item.measures||[])addFoodMeasure(m.label,m.amount,m.quantity,m.unitAmount);
+      for(const m of item.measures||[])addFoodMeasure(m.label,m.amount);
       if(!item.measures?.length)addFoodMeasure(isLocal?(item.baseUnit||'g'):'',isLocal?100:'');
       document.getElementById('food-add-measure').addEventListener('click',()=>addFoodMeasure());
       document.getElementById('food-back').addEventListener('click',backLibraryView);
@@ -4206,9 +4187,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         for(const row of document.querySelectorAll('#food-measures .food-measure-row')){
           const label=row.querySelector('.measure-name').value.trim();const amountText=row.querySelector('.measure-grams').value.trim();
           if(!label&&!amountText&&row!==row.parentElement.firstElementChild)continue;
-          const amount=row.readFoodMeasure().amount;
-          if(!label||!amountText||(/^g$|^ml$/i.test(label)&&label!==document.getElementById('food-base-unit').value)||!Number.isFinite(amount)||amount<=0){alert.textContent='Each familiar unit needs a name and the amount in one unit.';return null;}
-          measures.push(row.readFoodMeasure());
+          const amount=Number(amountText);
+          if(!label||!amountText||!Number.isFinite(amount)||amount<=0){alert.textContent='Each familiar unit needs a name and the amount in one unit.';return null;}
+          measures.push({label,amount});
         }
         if(!measures.length||new Set(measures.map(m=>m.label)).size!==measures.length){alert.textContent='Enter a default serving measure and distinct measure names.';return null;}
         const duplicate=approvedFoods.find(x=>x.id!==item.id&&((barcode&&x.barcode===barcode)||foodNameWithBrand(x).toLocaleLowerCase('en-NZ')===name.toLocaleLowerCase('en-NZ')));
@@ -4237,7 +4218,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           return false;
         }
         if(onSaved){backLibraryView();onSaved(saved);}
-        else readyForNextFoodSearch();
+        else backLibraryView();
         return true;
       }
       function foodFingerprint(row){
@@ -4280,6 +4261,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   }
   let selectedFood=null;
   let entryCleanup=null;
+  let entryResume=null;
   const entryScreens=window.PieChartEntryFlows.createEntryStack({
     content:entryContent,heading:entryHeading,backdrop:entryBackdrop
   });
@@ -4304,6 +4286,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const prior=entryScreens.pop();
     libraryBackHandler=prior.libraryBack;
     entryCleanup=prior.cleanup;
+    entryResume=prior.resume;
+    entryResume?.();
     setDailyNavigation(prior.dailyNav||null);
     entryContent.scrollTop=prior.scroll;
     fitEntryToVisibleViewport();
@@ -4691,9 +4675,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     stopEntryGestures();
     // Opening a sub-screen preserves the prior screen, field contents, and listeners.
     if(!entryBackdrop.hidden){
-      entryScreens.push({dailyNav:dailyNavScreen,libraryBack:libraryBackHandler,cleanup:entryCleanup});
+      entryScreens.push({dailyNav:dailyNavScreen,libraryBack:libraryBackHandler,cleanup:entryCleanup,resume:entryResume});
     }
-    entryCleanup=null;libraryBackHandler=null;stopBarcodeScan();
+    entryCleanup=null;entryResume=null;libraryBackHandler=null;stopBarcodeScan();
     entryHeading.textContent=selectedDay&&kind.startsWith('Record ')?kind+' · '+niceDate(activeDate()):kind;
     entryContent.innerHTML=html;
     entryBackdrop.classList.toggle('weight-entry',kind==='Record weight');
@@ -4707,7 +4691,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     abandonCurrentFoodScan();
     stopEntryGestures();
     entryCleanup?.();entryCleanup=null;
-    entryScreens.clear();libraryBackHandler=null;
+    entryScreens.clear();entryResume=null;libraryBackHandler=null;
     stopEntrySearch();
     if(entryContent.contains(document.activeElement))document.activeElement.blur();
     entryBackdrop.hidden=true;selectedFood=null;setDailyNavigation(null);
@@ -4827,6 +4811,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       lastActivityLibraryRevision=state.libraryRevision;lastActivityUid=state.uid;
       render();
     });
+    entryResume=render;
     render();
   }
   function lastGenuineWeight(date){
@@ -4843,7 +4828,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     // diary recording can no longer be confused by positional arguments or
     // the state of whatever screen happened to be open previously.
     const view=activityFlows.describeActivity(route);
-    const {isRecording:recordOnly,isRecordedEdit:editingRecord,fromToday}=view;
+    const {isRecording:recordOnly,isRecordedEdit:editingRecord}=view;
     const existing=route.item||null;
     const recordedEntry=route.record||null;
     const initialName=route.name||'';
@@ -4953,10 +4938,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           if(answer==='included'||answer==='additional'){
             try{localStorage.setItem(stepPreferenceKey,answer);}catch{}
           }
-          // Return to the dated diary with its recorded list visible,
-          // rather than leaving the previous search query hiding new entries.
-          if(fromToday||recordOnly){dismissEntry();openActivityLibrary(true);}
-          else backEntry();
+          // New recordings return home; edits return to their origin.
+          if(editingRecord)backEntry();else dismissEntry();
           return true;
         }catch(e){error.textContent=e.message;return false;}
       }
@@ -5013,13 +4996,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
             else window.alert(text);
           }
         });
-        if(!existing||asNew){
-          // Match Food Item creation. Open a separate recording form populated
-          // with the saved defaults; nothing enters the diary until Record.
-          dismissEntry();
-          openActivityLibrary(fromToday);
-          openActivityEditor(activityFlows.activityAfterLibrarySave(item,route.origin));
-        }else backEntry();
+        backEntry();
         return true;
       }catch(e){error.textContent=e.message;return false;}
     }
@@ -5467,7 +5444,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.135" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.135"></script>
+<script src="piechart-updates.js?v=0.1.136" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.136"></script>
 </body>
 </html>

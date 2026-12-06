@@ -62,8 +62,7 @@ with sync_playwright() as p:
     assert calls['record'][0]['a']['minutes']==38,calls
     assert calls['record'][0]['a']['libraryId']=='a1234567890',calls
     assert len(calls['library'])==0,calls
-    assert page.locator('#activity-today-records').count()==1
-    assert 'Evening Walk' in page.locator('#activity-today-records').inner_text()
+    assert page.locator('#entry-backdrop').is_hidden()
     assert not errs,errs
     print('PASS Today favourite -> Record -> private diary; shared library unchanged')
     page.close()

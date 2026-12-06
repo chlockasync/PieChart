@@ -41,3 +41,24 @@ test('Invalid mixed routes are rejected instead of silently entering wrong form'
   assert.throws(()=>route.activity('create-library',{item:library}),/Conflicting/);
   assert.throws(()=>route.activity('edit-library',{item:library,record}),/Conflicting/);
 });
+
+test('entry stack restores originating nodes, scroll and refresh callback',()=>{
+  const child={id:'search'},fragment={nodes:[],append(n){this.nodes.push(n);content.nodes.shift();}};
+  const content={nodes:[child],scrollTop:42,ownerDocument:{createDocumentFragment:()=>fragment},
+    get firstChild(){return this.nodes[0]},replaceChildren(f){this.nodes=[...f.nodes]}};
+  const classes=new Set(['food-diary-entry']);
+  const backdrop={classList:{contains:k=>classes.has(k),toggle(k,on){on?classes.add(k):classes.delete(k)}}};
+  const heading={textContent:'Today’s activities'};
+  const stack=route.createEntryStack({content,heading,backdrop});
+  let refreshed=0,disposed=0;
+  stack.push({dailyNav:'activity',resume:()=>refreshed++,cleanup:()=>disposed++});
+  heading.textContent='Activity';content.nodes=[{id:'editor'}];
+  const prior=stack.pop();prior.resume();
+  assert.equal(content.nodes[0],child);
+  assert.equal(heading.textContent,'Today’s activities');
+  assert.equal(prior.scroll,42);
+  assert.equal(prior.dailyNav,'activity');
+  assert.equal(refreshed,1);
+  assert.equal(disposed,0);
+  assert.equal(stack.depth,0);
+});

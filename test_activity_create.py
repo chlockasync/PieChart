@@ -49,11 +49,8 @@ with sync_playwright() as p:
     page.locator('#activity-library-save').click()
     assert page.evaluate('window.__calls.library.length')==1
     assert page.evaluate('window.__calls.record.length')==0
-    assert page.locator('#activity-date').count()==1
-    assert page.locator('#activity-minutes').input_value()=='0.5'
-    # Cancel recording: the definition remains in the private user's favourites,
-    # but no diary record was added.
-    page.locator('#activity-editor-back').click()
+    assert page.locator('#activity-search').is_visible()
+    assert page.locator('#activity-search').input_value()=='New Garden Walk'
     assert page.evaluate('window.__calls.record.length')==0
     page.locator('#activity-search').fill('')
     page.locator('#entry-heading').click()
@@ -64,7 +61,7 @@ with sync_playwright() as p:
     page.locator('#activity-library-save').click()
     assert page.evaluate('window.__calls.record.length')==1
     assert page.evaluate('window.__calls.library.length')==1
-    assert 'New Garden Walk' in page.locator('#activity-today-records').inner_text()
+    assert page.locator('#entry-backdrop').is_hidden()
     assert not errors,errors
     print('PASS Today create -> shared library favourite -> Cancel record -> favourite -> private Record')
     browser.close()

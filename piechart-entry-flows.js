@@ -55,7 +55,7 @@ function createEntryStack({content,heading,backdrop}){
   const frames=[];
   return Object.freeze({
     get depth(){return frames.length;},
-    push({dailyNav=null,libraryBack=null,cleanup=null}={}){
+    push({dailyNav=null,libraryBack=null,cleanup=null,resume=null}={}){
       const nodes=content.ownerDocument.createDocumentFragment();
       while(content.firstChild)nodes.append(content.firstChild);
       frames.push({title:heading.textContent,nodes,scroll:content.scrollTop,
@@ -63,7 +63,7 @@ function createEntryStack({content,heading,backdrop}){
         food:backdrop.classList.contains('food-library-entry'),
         diary:backdrop.classList.contains('food-diary-entry'),
         daily:backdrop.classList.contains('daily-entry-view'),
-        dailyNav,libraryBack,cleanup});
+        dailyNav,libraryBack,cleanup,resume});
     },
     pop(){
       if(!frames.length)return null;
@@ -75,7 +75,7 @@ function createEntryStack({content,heading,backdrop}){
       backdrop.classList.toggle('food-diary-entry',previous.diary);
       backdrop.classList.toggle('daily-entry-view',previous.daily);
       return {dailyNav:previous.dailyNav,libraryBack:previous.libraryBack,
-        cleanup:previous.cleanup,scroll:previous.scroll};
+        cleanup:previous.cleanup,resume:previous.resume,scroll:previous.scroll};
     },
     clear(){
       for(const frame of frames)frame.cleanup?.();

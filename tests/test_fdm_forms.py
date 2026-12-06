@@ -69,12 +69,12 @@ with sync_playwright() as p:
     # the separate serving Record never changes the shared definition.
     page,errors=setup();open_item(page)
     row=page.locator('#food-measures .food-measure-row').first
-    assert row.evaluate("el=>[...el.children].map(c=>c.classList[0])")==['recipe-grip','measure-remove','food-measure-amount','measure-picker','entry-affirm','food-serving-conversion']
+    assert row.evaluate("el=>[...el.children].map(c=>c.classList[0])")==['recipe-grip','measure-remove','measure-picker','food-measure-amount','entry-affirm']
     assert row.locator('.fdm-quantity-options button').all_text_contents()[:18]==['1/4','1/3','1/2','2/3','3/4','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1','2','3','4']
     row.locator('.fdm-quantity-arrow').click()
     row.locator('.fdm-quantity-options button[data-label="1/3"]').click()
     assert float(row.locator('.measure-grams').input_value())==1/3
-    assert row.locator('.fdm-quantity-label').inner_text()=='1/3'
+    assert row.locator('.fdm-quantity-label').inner_text()=='1/3g'
     row.locator('.fdm-quantity-arrow').click()
     row.locator('.fdm-quantity-options button[data-label="1"]').click()
     assert row.locator('.measure-record').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(130, 98, 207)'
@@ -88,14 +88,14 @@ with sync_playwright() as p:
         'Update original Food Item','Save as new Food Item']
     page.locator('.fdm-save-close').click()
     row.locator('.measure-grams').dblclick()
-    row.locator('.measure-grams').fill('0.7')
+    row.locator('.measure-grams').fill('105')
     page.locator('#food-measures .measure-record').first.click()
     assert not page.evaluate('window.__writes.library')
     assert len(page.evaluate('window.__writes.record'))==1
     assert page.evaluate('window.__writes.record[0].payload.quantity')==0.7
     assert page.evaluate('window.__writes.record[0].payload.snapshotBasis.quantity')==0.7
     assert page.evaluate('window.__writes.record[0].payload.nutrition.protein')==3.99
-    assert 'x0.7' in page.locator('#diary-records').inner_text()
+    assert page.locator('#entry-backdrop').is_hidden()
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
     # Open directly from favourites, then request the real fibre estimator.
@@ -389,12 +389,12 @@ with sync_playwright() as p:
     page.locator('#entry-day-prev').click()
     page.locator('#food-library-search').fill('Scanner Water');page.locator('#food-result-groups .food-create-row').first.click()
     field(page,'counts-as-water').check();field(page,'base-unit').select_option('mL')
-    page.locator('.measure-name').fill('Bottle');page.locator('.food-serving-conversion input').dblclick();page.locator('.food-serving-conversion input').fill('850')
+    page.locator('.measure-name').fill('Bottle');page.locator('.measure-grams').dblclick();page.locator('.measure-grams').fill('850')
     water_saved=start_scan(page);assert water_saved['draft']['diaryKind']=='water' and water_saved['draft']['diaryDate']==water_saved['draft']['selectedDay'] and water_saved['draft']['selectedDay']
     assert_clean(errors);page.close()
     page,errors=scan_page(water_saved,callback(water_saved,status='cancel'),mode='checking-membership');notify(page,'connected')
     assert field(page,'counts-as-water').is_checked() and field(page,'base-unit').input_value()=='mL'
-    assert page.locator('.food-serving-conversion span').inner_text()=='mL per Bottle' and page.locator('.food-serving-conversion input').input_value()=='850' and page.locator('.measure-grams').input_value()=='1'
+    assert page.locator('.measure-grams').input_value()=='850' and page.locator('.fdm-quantity-label').inner_text()=='850mL'
     page.locator('#food-back').click();assert 'water' in page.locator('#entry-heading').inner_text().lower()
     assert page.locator('#food-library-search').input_value()=='Scanner Water' and page.locator('#diary-records').is_hidden()
     assert page.locator('#view-date-label').get_attribute('hidden') is None and page.locator('.screen').evaluate("el=>el.classList.contains('history-view')")

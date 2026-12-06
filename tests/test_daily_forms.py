@@ -82,9 +82,9 @@ with sync_playwright() as p:
     page.locator('#entry-close').click()
     assert page.locator('#food-library-search').is_visible()
     page.locator('#diary-favourites-results .food-result').filter(has_text='Brown Rice').click()
-    page.locator('#food-record-serving').click()
-    assert page.locator('#food-record-form').count()==1
-    page.locator('#food-record-form button[type=submit]').click()
+    page.locator('#food-measures .measure-record').first.click()
+    assert page.locator('#entry-backdrop').is_hidden()
+    open_metric('calories')
     assert page.evaluate('window.__writes.food.length')==1
     assert 'Brown Rice' in page.locator('#diary-records').inner_text()
     assert '115 kcal' in page.locator('#diary-records').inner_text()
@@ -116,9 +116,9 @@ with sync_playwright() as p:
     assert '★ Wet Meal' in page.locator('#food-result-groups').inner_text()
     search.fill('');search.blur()
     fav.get_by_role('button',name='Water',exact=False).click()
-    page.locator('#food-record-serving').click()
-    page.locator('#food-record-unit').select_option('measure:bottle')
-    page.locator('#food-record-form button[type=submit]').click()
+    page.locator('#food-measures .measure-record').first.click()
+    assert page.locator('#entry-backdrop').is_hidden()
+    open_metric('water')
     assert page.evaluate('window.__writes.food.length')==2
     assert page.evaluate('window.__writes.food[1].payload.waterMl')==850
     assert page.evaluate('window.__writes.water.length')==0
@@ -136,13 +136,10 @@ with sync_playwright() as p:
     open_metric('calories')
     assert records.get_by_role('button',name='Delete Water recorded serving').count()==0 and 'Brown Rice' in records.inner_text()
     assert page.evaluate("window.PieChartDB.state.foodEntries.some(e=>e.name==='Water' && e.waterMl===425)")
-    # Food and Water consult the same private serving history, including edits.
+    # Closing the editor returns to the originating food diary.
     fav.get_by_role('button',name='Water',exact=False).click()
-    page.locator('#food-record-serving').click()
-    assert page.locator('#food-record-unit').input_value()=='measure:bottle'
-    assert page.locator('#food-record-quantity').input_value()=='0.5'
-    page.locator('#food-record-cancel').click()
-    if page.locator('#food-review').is_visible():page.locator('#entry-close').click()
+    page.locator('#food-back').click()
+    assert page.locator('#food-library-search').is_visible()
     page.locator('#entry-close').click()
     open_metric('water')
     page.on('dialog',lambda d:d.accept())
@@ -165,14 +162,17 @@ with sync_playwright() as p:
     assert page.locator('.measure-name').count()==1
     assert page.locator('.measure-name').input_value()==''
     page.locator('.measure-name').fill('glass')
-    page.locator('.food-serving-conversion input').dblclick()
-    page.locator('.food-serving-conversion input').fill('150')
+    page.locator('.measure-grams').dblclick()
+    page.locator('.measure-grams').fill('150')
     page.locator('#food-approve').click()
     assert page.locator('#food-record-form').count()==0
+    assert search.input_value()=='Small Glass'
     search.fill('Small Glass')
     page.locator('#food-result-groups .food-result').filter(has_text='Small Glass').first.click()
     page.locator('#food-measures .measure-record').first.click()
     assert page.evaluate('window.__writes.food.at(-1).payload.waterMl')==150
+    assert page.locator('#entry-backdrop').is_hidden()
+    open_metric('water')
     assert 'Small Glass' in records.inner_text()
     assert 'Small Glass' not in fav.inner_text()
     page.locator('#entry-close').click()
