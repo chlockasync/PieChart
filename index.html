@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.130</title>
+  <title>Jules Berne's Pie Chart — v0.1.131</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.130.
+/* Jules Berne's Pie Chart — single visual system, v0.1.131.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -705,12 +705,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.130"></script><script src="calorie-budget.js?v=0.1.130"></script>
-<script src="piechart-shared.js?v=0.1.130"></script>
-<script src="piechart-entry-flows.js?v=0.1.130"></script>
-<script src="piechart-fdm-flows.js?v=0.1.130"></script>
-<script src="piechart-chart-data.js?v=0.1.130"></script>
-<script>/* PieChart v0.1.130 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.131"></script><script src="calorie-budget.js?v=0.1.131"></script>
+<script src="piechart-shared.js?v=0.1.131"></script>
+<script src="piechart-entry-flows.js?v=0.1.131"></script>
+<script src="piechart-fdm-flows.js?v=0.1.131"></script>
+<script src="piechart-chart-data.js?v=0.1.131"></script>
+<script>/* PieChart v0.1.131 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2106,7 +2106,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.130';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.131';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -5394,7 +5394,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.130" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.130"></script>
+<script src="piechart-updates.js?v=0.1.131" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.131"></script>
 </body>
 </html>

@@ -4,6 +4,12 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def build(version):
     if not re.fullmatch(r'\d+\.\d+\.\d+',version): raise ValueError('Expected X.Y.ZZZ')
+    # Fail before generating a release if the HTML and chart module disagree.
+    # Hash integrity alone cannot detect an accidentally restored older module.
+    import subprocess
+    subprocess.run(['node','--test',str(ROOT/'test_chart_data.cjs')],check=True)
+    readme=ROOT/'README.md'
+    readme.write_text(re.sub(r'(?m)^(# Jules Berne’s Pie Chart — v)\d+\.\d+\.\d+',r'\g<1>'+version,readme.read_text(),count=1))
     html=ROOT/'index.html'; text=html.read_text()
     old=re.search(r'<title>[^<]*v(\d+\.\d+\.\d+)</title>',text).group(1)
     text=text.replace('v'+old,'v'+version)

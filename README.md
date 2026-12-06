@@ -1,4 +1,4 @@
-# Jules Berne’s Pie Chart — v0.1.111
+# Jules Berne’s Pie Chart — v0.1.131
 
 Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Hosted on GitHub Pages with Google sign-in, shared Food and Activity Libraries, and owner-private history.
 
@@ -8,7 +8,9 @@ Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Host
 - `piechart-entry-flows.js` — explicit Activity edit/record routes and common dialog history, without Firebase operations.
 - `piechart-fdm-flows.js` — reusable Food Item, Dish, and Meal editor subview history and save-decision state, without nutrition or database operations.
 - `piechart-chart-data.js` — independent private historical timeline, source aggregation, date-aligned chart ranges, and metric-scale preparation, without DOM, SVG drawing, or Firebase writes.
-- `piechart-db.js` — Firebase adapter for authentication, subscriptions, and writes.
+- `piechart-db.js` — Account-local record adapter, authentication, subscriptions, and synchronisation.
+- `piechart-local-store.mjs` — account-scoped IndexedDB records and durable write queue.
+- `piechart-shared.js` — common date, nutrition, water, and serving-measure calculations.
 - `piechart-db-sync.mjs` — pure shared-library change planning, incremental document changes, Noom/step source separation, and pending-write flags.
 - `piechart-updates.js`, `piechart-sw.js`, and `app-version.json` — background release staging and safe activation for installed PWAs.
 - `firebase-config.js` and `firestore.rules` — Firebase web configuration and active access rules.
@@ -21,9 +23,9 @@ Phone-first PWA for weight, nutrition, water, steps, and activity tracking. Host
 
 Patch ZIPs contain only changed files. Extract a patch into the existing GitHub Pages repository, replacing those filenames, preserving unchanged files, and commit. Apply patch versions in sequence when they modify different files.
 
-**Automatic installed-app updates:** The service worker is registered asynchronously 15 seconds after page load. It checks for a changed worker approximately every five minutes, and the browser may also check on navigation. A release is staged only when every listed static resource matches its published SHA-256 integrity digest. A failed or incomplete deployment leaves the current release operational. If the application is hidden, has no active form/scanner/scan handoff/History view or pending write, and no other app window is open, the staged worker can activate; otherwise the browser activates it when the old clients close. Existing documents are never automatically reloaded, even after activation: the next fresh navigation uses the new release. Older release assets remain available to suspended documents. The static cache never contains Firebase responses or personal records. For the first installation of this mechanism, close and reopen the existing v0.1.110 app once to load the new updater if necessary.
+**Automatic installed-app updates:** The service worker is registered asynchronously 15 seconds after page load. It checks for a changed worker approximately every five minutes, and the browser may also check on navigation. A release is staged only when every listed static resource matches its published SHA-256 integrity digest. A failed or incomplete deployment leaves the current release operational. If the application is hidden, has no active form/scanner/scan handoff/History view or pending write, and no other app window is open, the staged worker can activate; otherwise the browser activates it when the old clients close. Existing documents are never automatically reloaded, even after activation: the next fresh navigation uses the new release. Older release assets remain available to suspended documents. The static cache never contains Firebase responses or personal records. Settings → Update now explicitly checks and activates a verified release when safe.
 
-**Preparing each future release:** After completing code changes, run `python tools/build_release.py X.Y.ZZZ` from the repository root. This updates the HTML title and release asset URLs, the local database module import URLs (not its logic), `app-version.json`, and the integrity inventory in `piechart-sw.js`. Include all changed files in the delta, and deploy them together. Never reuse a release version for changed files. The versioned URLs prevent a suspended older document from receiving newer modules. Do not manually edit the generated inventory.
+**Preparing each future release:** After completing code changes, run `python tools/build_release.py X.Y.ZZZ` from the repository root. This runs chart contract tests, updates the README version and HTML title and release asset URLs, the local database module import URLs (not its logic), `app-version.json`, and the integrity inventory in `piechart-sw.js`. Include all changed files in the delta, and deploy them together. Never reuse a release version for changed files. The versioned URLs prevent a suspended older document from receiving newer modules. Do not manually edit the generated inventory.
 
 Updates to the scanner handoff do not alter Firebase rules, Health Connect, or existing private records. Retain the existing database and food reference files.
 
@@ -39,7 +41,7 @@ records offline and upload them separately; personal data is not committed to Gi
 
 ## Current history and synchronisation
 
-Firestore's existing persistent IndexedDB cache holds each browser profile's authorised account data. Live snapshot listeners apply only changed documents. Cached history is retained locally for later launches; unrelated Firestore metadata, favourites, and library notifications do not redraw the graph. Changed dates and chart bands refresh without rebuilding unrelated graph content. This cache is not an off-device backup.
+The account-scoped local record store holds authorised device records and pending writes. Firebase synchronises in the background; its persistent cache is retained for transport. Live snapshot listeners apply only changed documents. Cached history is retained locally for later launches; unrelated Firestore metadata, favourites, and library notifications do not redraw the graph. Changed dates and chart bands refresh without rebuilding unrelated graph content. This cache is not an off-device backup.
 
 Imported Noom summaries are stored privately at `users/{uid}/dailyTotals/{YYYY-MM-DD}.noom`. Their original calorie budgets, including genuine missing days, are authoritative throughout the period covered by that member's Noom history. Daily calorie/nutrient/water readings and diaries add separately recorded PieChart entries to imported Noom totals. Do not place personal history exports in GitHub.
 

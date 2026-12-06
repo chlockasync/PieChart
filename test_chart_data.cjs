@@ -190,3 +190,11 @@ test('compact persisted timeline round trips measurements, unknown values and bu
  assert.deepEqual(unpackRows(packed),r.rows);
  assert(JSON.stringify(packed).length<JSON.stringify(r.rows).length/2);
 });
+
+test('every chart module function called by the application exists in the release',()=>{
+  const fs=require('node:fs');
+  const html=fs.readFileSync(require('node:path').join(__dirname,'index.html'),'utf8');
+  const chart=require('./piechart-chart-data.js');
+  for(const [,name] of html.matchAll(/PieChartChartData\.([A-Za-z_$][\w$]*)\s*\(/g))
+    assert.equal(typeof chart[name],'function',name+' must be exported by chart module');
+});

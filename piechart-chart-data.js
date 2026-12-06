@@ -13,15 +13,75 @@ function dateBound(rows,date,inclusive){
   while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].date<date||(inclusive&&rows[mid].date===date))lo=mid+1;else hi=mid;}
   return lo;
 }
+const SOURCE_KINDS={weights:'weightEntries',waters:'waterEntries',foodEntries:'foodEntries',activityDays:'exerciseEntries',stepDays:'dailyTotals',noomDays:'dailyTotals'};
+const canonical=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().filter(k=>!['syncedAt','updatedAt'].includes(k)).map(k=>[k,v[k]])):v);
+function fingerprint(value){
+  const text=canonical(value)||'';let a=2166136261,b=2246822519;
+  for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519);}
+  return [a>>>0,b>>>0,text.length].join(':');
+}
+function packRows(rows){
+  const columns=[...new Set(rows.flatMap(row=>Object.keys(row)))];
+  return {columns,values:rows.map(row=>columns.map(key=>row[key]??null))};
+}
+function unpackRows(packed){
+  if(Array.isArray(packed))return packed; // v125 compatibility
+  if(!Array.isArray(packed?.columns)||!Array.isArray(packed.values)||
+     packed.columns.length>80||packed.values.length>3651||!packed.columns.includes('date')||
+     packed.columns.some(k=>typeof k!=='string'))return null;
+  return packed.values.map(values=>Object.fromEntries(packed.columns.map((key,i)=>[key,values?.[i]??null])));
+}
+function sourceFingerprints(state,previous=null,kinds=null,changedDates=null){
+  const sources={...(previous?.sources||{})};
+  for(const [key,kind] of Object.entries(SOURCE_KINDS)){
+    if(previous&&kinds&&!kinds.has(kind))continue;
+    const groups=new Map();
+    for(const record of state[key]||[]){if(!record?.date||(changedDates&&!changedDates.has(record.date)))continue;
+      if(!groups.has(record.date))groups.set(record.date,[]);groups.get(record.date).push(canonical(record));}
+    const next=changedDates?{...sources[key]}:{};
+    if(changedDates)for(const date of changedDates)delete next[date];
+    for(const [date,records] of groups)next[date]=fingerprint(records.sort());
+    sources[key]=next;
+  }
+  return {sources,settings:fingerprint({targets:state.targets||{},details:state.details||{}})};
+}
+function compareSources(previous,next){
+  const dates=new Set(),kinds=new Set();
+  if(!previous)return {all:true,dates,kinds};
+  for(const [key,kind] of Object.entries(SOURCE_KINDS)){
+    const before=previous.sources?.[key]||{},after=next.sources?.[key]||{};
+    for(const date of new Set([...Object.keys(before),...Object.keys(after)]))if(before[date]!==after[date]){dates.add(date);kinds.add(kind);}
+  }
+  const all=previous.settings!==next.settings;
+  if(all)kinds.add('targets');
+  return {all,dates,kinds};
+}
 function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate,getNutrientKeys}){
   if(typeof validDay!=='function'||typeof augmentStepDays!=='function'||
      typeof getNutrientKeys!=='function')throw new Error('Missing timeline model dependency.');
-  let lastNoomRange='',historySourceCache=null,calibrationByDate=new Map(),calibrationStart=null;
+  let lastNoomRange='',historySourceCache=null,calibrationByDate=new Map(),calibrationStart=null,maintenanceMemo=new Map(),calibrationDetailsKey=null;
   return Object.freeze({
-    reset(){lastNoomRange='';historySourceCache=null;calibrationByDate=new Map();calibrationStart=null;},
+    reset(){lastNoomRange='';historySourceCache=null;calibrationByDate=new Map();calibrationStart=null;maintenanceMemo=new Map();calibrationDetailsKey=null;},
+    snapshot(){return {noomRange:lastNoomRange,calibrationStart,calibrationDetailsKey,calibration:[...calibrationByDate],maintenance:[...maintenanceMemo]};},
     rebuild({state={},today,all=true,dates=new Set(),kinds=new Set(),rows=[],weighed=[],
-      previousVisibleStart=null,previousVisibleEnd=null,hydrate=false}){
+      previousVisibleStart=null,previousVisibleEnd=null,hydrate=false,retainedModel=null}){
       let DATA=rows;
+      if(hydrate){
+        calibrationByDate=new Map(retainedModel?.calibration||rows.map(row=>[row.date,row.calibration??0]));
+        calibrationStart=retainedModel?.calibrationStart??null;
+        calibrationDetailsKey=retainedModel?.calibrationDetailsKey??null;
+        maintenanceMemo=new Map(retainedModel?.maintenance||[]);
+        lastNoomRange=retainedModel?.noomRange??'';
+      }
+      const previousToday=rows.find(row=>row.partial)?.date;
+      const rollover=!!previousToday&&previousToday!==today;
+      // A clock moving backwards needs a fresh reconstruction, not future data.
+      if(rollover&&previousToday>today){all=true;DATA=[];calibrationByDate=new Map();calibrationStart=null;maintenanceMemo.clear();calibrationDetailsKey=null;}
+      if(rollover&&previousToday<today){
+        dates.add(previousToday);dates.add(today);
+        kinds.add('rollover');
+      }
+
       const nutrientKeys=getNutrientKeys();
       const validDate=date=>validDay(date,today);
       const validMeasurement=(value,max=100000)=>Number.isFinite(value)&&value>=0&&value<=max;
@@ -29,7 +89,7 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
       // supplied per-document changes; a food write must not rescan thousands
       // of Noom days, weigh-ins, or activities.
       const cache=historySourceCache;
-      const changed=kind=>all||!cache||kinds.has(kind);
+      const changed=kind=>all||!cache||rollover||kinds.has(kind);
       const noomByDate=changed('dailyTotals')?new Map((state.noomDays||[]).filter(d=>validDate(d.date)&&
         d.noom&&typeof d.noom==='object'&&!Array.isArray(d.noom)).map(d=>[d.date,d.noom])):cache.noomByDate;
       // A historical import is a dated archive, not a classification for every
@@ -39,14 +99,20 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
       const noomFirst=archiveDates[0]||null,noomLast=archiveDates.at(-1)||null;
       const inNoomPeriod=date=>noomFirst!==null&&date>=noomFirst&&date<=noomLast;
       const noomRange=(noomFirst||'')+'|'+(noomLast||'');
-      if(lastNoomRange!==noomRange){all=true;lastNoomRange=noomRange;}
+      if(lastNoomRange!==noomRange){
+        if(!hydrate||retainedModel){
+          const [oldFirst,oldLast]=lastNoomRange.split('|');
+          for(const row of DATA)if((!!oldFirst&&row.date>=oldFirst&&row.date<=oldLast)!==inNoomPeriod(row.date))dates.add(row.date);
+        }
+        lastNoomRange=noomRange;
+      }
 
       const weightEvents=changed('weightEntries')?(state.weights||[]).filter(e=>validDate(e.date)&&Number.isFinite(e.kg)&&e.kg>=20&&e.kg<=400)
         .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id))):cache.weightEvents;
       const foodEvents=changed('foodEntries')?(state.foodEntries||[]).filter(e=>validDate(e.date)&&e.nutrition&&typeof e.nutrition==='object'):cache.foodEvents;
       const weightsByDate=changed('weightEntries')?new Map(weightEvents.map(e=>[e.date,e.kg])):cache.weightsByDate;
       const waterChanged=changed('waterEntries')||changed('foodEntries');
-      const touched=all||!cache?null:dates;
+      const touched=all||!cache||rollover?null:dates;
       // Keep historical daily aggregations for dates not touched by this
       // document delta. Moved/deleted records supply their old and new dates.
       const waterByDate=waterChanged?(touched?new Map(cache.waterByDate):new Map()):cache.waterByDate;
@@ -117,16 +183,15 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
       const numberOfDays=Math.round((todayMs-first)/86400000)+1;
       const goals=state.targets||{};
       const details=state.details||{};
-      // Reuse the cached daily rows. Only a new account, a changed archive
-      // boundary or a longer calendar range allocates a new timeline.
-      if(DATA.length!==numberOfDays||DATA[0]?.date!==new Date(first).toISOString().slice(0,10))all=true;
-      // On a verified unchanged startup, build the indexes needed for future
-      // per-document deltas but reuse the already-calculated daily rows. This
-      // avoids rerunning years of budget calculations merely to reattach data.
-      if(hydrate&&DATA.length===numberOfDays&&DATA[0]?.date===new Date(first).toISOString().slice(0,10)){
-        calibrationByDate=new Map(DATA.map(row=>[row.date,row.calibration??0]));
-        weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
-        return {rows:DATA,weighed,all:false,redrawNeeded:false,dates:new Set()};
+      // Preserve overlapping rows when the calendar advances or expands.
+      const structural=DATA.length!==numberOfDays||DATA[0]?.date!==new Date(first).toISOString().slice(0,10);
+      if(structural){
+        const old=new Map(DATA.map(row=>[row.date,row]));
+        DATA=Array.from({length:numberOfDays},(_,i)=>{
+          const date=new Date(first+i*MS_DAY).toISOString().slice(0,10);
+          if(!old.has(date))dates.add(date);
+          return old.get(date)||{date};
+        });
       }
       // Today's forecast uses the previous 14 recorded completed days, even
       // when those days are separated by gaps. Historical records never forecast.
@@ -136,38 +201,63 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
         const weightEnd=dateBound(weightEvents,date,true);
         const weightCutoff=new Date(dayUTC(date)-14*MS_DAY).toISOString().slice(0,10);
         const end=dateBound(augmentedStepDays,date,true);
-        const stepWindow=date===today?augmentedStepDays.slice(0,end):augmentedStepDays.slice(dateBound(augmentedStepDays,date,false),end);
+        const stepStart=dateBound(augmentedStepDays,date,false);
+        const historicalSteps=augmentedStepDays.slice(stepStart,end);
+        const stepWindow=date===today?[...augmentedStepDays.slice(0,stepStart).filter(d=>d.complete===true&&Number.isInteger(d.steps)&&d.steps>=0&&d.steps<=100000).slice(-14),...historicalSteps]:historicalSteps;
         return {date,dateOfBirth:details.dateOfBirth,heightCm:details.heightCm,sex:details.sex,
           weightKg:weightEnd?weightEvents[weightEnd-1].kg:null,goalWeightKg:goals.weight,
           goalIntensity:goals.goalIntensity||'moderate',weightHistory:weightEvents.slice(dateBound(weightEvents,weightCutoff,false),weightEnd).map(e=>({date:e.date,weightKg:e.kg})),
-          stepDays:stepWindow,activities:activityEventsByDate.get(date)||[],allowStepProjection:date===today};
+          stepDays:stepWindow.map(d=>({date:d.date,steps:d.steps,complete:d.complete})),activities:activityEventsByDate.get(date)||[],allowStepProjection:date===today};
       };
+      if(hydrate&&!all&&!structural&&!dates.size&&!kinds.size){
+        calibrationDetailsKey=fingerprint(details);
+        if(!retainedModel){
+          const evidence=foodEvents.filter(e=>!inNoomPeriod(e.date)&&Number.isFinite(e.nutrition.calories)&&
+            (e.nutrition.calories>0||(String(e.name||'').trim().toLowerCase()!=='water'&&e.source!=='water-shortcut')))
+            .map(e=>e.date).sort();
+          calibrationStart=evidence[0]||null;
+        }
+        for(const row of DATA)if(row.budgetSource==='calculated'&&!row.budgetKey&&state.targetsLoaded){
+          row.budgetKey=fingerprint({...paramsFor(row.date),calibration:row.calibration??0});
+        }
+        weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
+        return {rows:DATA,weighed,all:false,redrawNeeded:false,dates:new Set()};
+      }
       const calibrationChanges=new Set();
+      const detailsKey=fingerprint(details),detailsChanged=calibrationDetailsKey!==detailsKey;
+      const calibrationRelevant=detailsChanged||rollover||(all&&(!cache&&!retainedModel||!kinds.size))||([...kinds].some(k=>['weightEntries','foodEntries','dailyTotals','exerciseEntries'].includes(k))&&[...dates].some(d=>d<today));
       // Reconstruct the same account-private calibration from the same source
       // history on every device. No new Firestore documents or writes.
-      if(calibrate&&state.targetsLoaded&&(all||!cache||[...kinds].some(k=>['weightEntries','foodEntries','dailyTotals','exerciseEntries','targets'].includes(k))&&[...dates].some(d=>d<today))){
+      if(calibrate&&state.targetsLoaded&&calibrationRelevant){
         const foodEvidence=new Set(foodEvents.filter(e=>Number.isFinite(e.nutrition.calories)&&(e.nutrition.calories>0||(String(e.name||'').trim().toLowerCase()!=='water'&&e.source!=='water-shortcut'))).map(e=>e.date));
         const food=new Map([...foodByDate].filter(([date,v])=>!inNoomPeriod(date)&&foodEvidence.has(date)&&Number.isFinite(v.calories)).map(([date,v])=>[date,v.calories]));
         const weights=new Map([...weightsByDate].filter(([date])=>!inNoomPeriod(date)));
         const start=[...food.keys()].sort()[0];
-        const maintenanceCache=new Map();
-        const changedFrom=!all&&calibrationStart===start?[...dates].filter(d=>d<today).sort()[0]:null;
+        // Persist unrounded maintenance evidence separately from the rounded
+        // displayed maintenance. Repeated assessments reuse unchanged inputs.
+        const changedFrom=!detailsChanged&&calibrationStart===start?[...dates].filter(d=>d<today).sort()[0]:null;
         const next=calibrate({start,end:today,food,weights,previous:calibrationByDate,changedFrom,maintenance:date=>{
           if(inNoomPeriod(date))return null;
-          if(!maintenanceCache.has(date))maintenanceCache.set(date,calculateBudget({...paramsFor(date),allowStepProjection:false,maintenanceOnly:true})?.maintenance);
-          return maintenanceCache.get(date);
+          const p=paramsFor(date);
+          // Maintenance is independent of the current goal or its intensity.
+          const input={date:p.date,dateOfBirth:p.dateOfBirth,heightCm:p.heightCm,sex:p.sex,weightKg:p.weightKg,
+            stepDays:p.stepDays.filter(d=>d.date===date).map(d=>({date:d.date,steps:d.steps,complete:d.complete})),
+            activities:p.activities,allowStepProjection:false,maintenanceOnly:true};
+          const key=fingerprint(input),prior=maintenanceMemo.get(date);
+          if(prior?.key===key)return prior.value;
+          const value=calculateBudget(input)?.maintenance??null;
+          maintenanceMemo.set(date,{key,value});return value;
         }});
         for(const row of DATA)if((next.get(row.date)??0)!==(calibrationByDate.get(row.date)??0))calibrationChanges.add(row.date);
-        calibrationByDate=next;calibrationStart=start;
+        calibrationByDate=next;calibrationStart=start;calibrationDetailsKey=detailsKey;
         for(const date of calibrationChanges)dates.add(date);
       }
       const weightChangeDates=kinds.has('weightEntries')?[...dates].sort():[];
       const weightsChangedFrom=weightChangeDates[0]||null;
-      const redrawNeeded=all||weightsChangedFrom!==null||
+      const redrawNeeded=all||structural||rollover||weightsChangedFrom!==null||
         [...dates].some(date=>previousVisibleStart&&date>=previousVisibleStart&&date<=previousVisibleEnd);
-      if(all)DATA=Array.from({length:numberOfDays},(_,i)=>({
-        date:new Date(first+i*86400000).toISOString().slice(0,10)
-      }));
+      // Keep existing results even during a settings-driven full presentation
+      // refresh: budget input keys determine whether the calculator is needed.
       const changedIndices=all?DATA.map((_,i)=>i):[...new Set([
         ...dates,
         ...(weightsChangedFrom?DATA.filter(row=>row.date>=weightsChangedFrom).map(row=>row.date):[])
@@ -207,13 +297,15 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
         // retained in this daily row. All actual budget dependencies still
         // invalidate the estimate, including historical weight changes.
         const prior=DATA[i];
-        const reuseBudget=!all&&!!prior&&prior.date===date&&
-          !kinds.has('weightEntries')&&!kinds.has('exerciseEntries')&&
-          !kinds.has('dailyTotals')&&!kinds.has('targets')&&!calibrationChanges.has(date);
+        const budgetInput=!isArchiveDay&&state.targetsLoaded?{...paramsFor(date),calibration:calibrationByDate.get(date)??0}:null;
+        const budgetKey=budgetInput?fingerprint(budgetInput):null;
+        const legacyUnaffected=!all&&prior?.budgetSource==='calculated'&&!prior.budgetKey&&
+          !kinds.has('weightEntries')&&!kinds.has('exerciseEntries')&&!kinds.has('dailyTotals')&&
+          !kinds.has('targets')&&!calibrationChanges.has(date)&&prior.partial===(date===today);
+        const reuseBudget=!isArchiveDay&&prior?.budgetSource==='calculated'&&!!budgetInput&&
+          (prior.budgetKey===budgetKey||legacyUnaffected);
         let estimate;
-        if(!reuseBudget&&!isArchiveDay&&state.targetsLoaded&&calculateBudget){
-          estimate=calculateBudget({...paramsFor(date),calibration:calibrationByDate.get(date)??0});
-        }
+        if(!reuseBudget&&budgetInput&&calculateBudget)estimate=calculateBudget(budgetInput);
         const activity=activityByDate.get(date);
         const additional=additionalStepsByDate.get(date);
         const observedSteps=mergedStepsByDate.get(date)?.steps;
@@ -238,7 +330,7 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
           fats:nutritionTotal('fats',10000),
           incompleteNutrients,
           calibration:isArchiveDay?0:calibrationByDate.get(date)??0,
-          budgetLow,budgetHigh,
+          budgetKey,budgetLow,budgetHigh,
           budget:Number.isFinite(budgetLow)&&Number.isFinite(budgetHigh)?(budgetLow+budgetHigh)/2:null,
           budgetSource:isArchiveDay?'noom':'calculated',
           budgetProvisional:reuseBudget?prior.budgetProvisional:!isArchiveDay&&!!estimate?.provisional,
@@ -249,8 +341,8 @@ function createTimelineModel({validDay,augmentStepDays,calculateBudget,calibrate
           partial:date===today
         };
       }
-      if(all||kinds.has('weightEntries'))weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
-      return {rows:DATA,weighed,all,redrawNeeded,dates};
+      if(all||structural||hydrate||kinds.has('weightEntries'))weighed=DATA.filter(d=>Number.isFinite(d.weight)).map(d=>({t:dayUTC(d.date),weight:d.weight}));
+      return {rows:DATA,weighed,all:all||structural||rollover,redrawNeeded,dates};
     }
   });
 }
@@ -262,7 +354,7 @@ function calendarRange({rows,today,daysVisible,minDays,availableGraphDays}){
     // Today and missing records remain blank.
     const yesterday=dayUTC(today)-MS_DAY;
     const count=Math.max(minDays,Math.min(availableGraphDays,Math.round(daysVisible)));
-    const byDate=new Map(rows.filter(d=>d.date<today&&!d.partial).map(d=>[d.date,d]));
+    const byDate=new Map(rows.filter(d=>d.date<today).map(d=>[d.date,d.partial?{...d,partial:false,budget:null,budgetLow:null,budgetHigh:null}:d]));
     return Array.from({length:count},(_,i)=>{
       const date=new Date(yesterday-(count-1-i)*MS_DAY).toISOString().slice(0,10);
       return byDate.get(date)||{date};
@@ -305,7 +397,7 @@ function affectedBands(kinds){
   }
   return series;
 }
-const api=Object.freeze({createTimelineModel,calendarRange,metricScales,affectedBands});
+const api=Object.freeze({createTimelineModel,calendarRange,metricScales,affectedBands,sourceFingerprints,compareSources,packRows,unpackRows});
 root.PieChartChartData=api;
 if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='object'?window:globalThis);
