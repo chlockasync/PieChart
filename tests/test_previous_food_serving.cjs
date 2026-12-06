@@ -49,3 +49,17 @@ test('quantity picker includes exact ordered fraction and decimal labels with fu
  assert.equal(options[2].value,options[9].value);
  assert.equal(options.at(-1).value,100);
 });
+
+test('direct recording counts a resized saved serving proportionally, not as one',()=>{
+ const {directServingQuantity,servingAmount}=window.PieChartShared;
+ for(const [amount,count] of [[170,.2],[425,.5],[595,.7],[850,1],[1700,2]]){
+  const draft={...item,measures:[{label:'bottle',amount}]};
+  assert.equal(directServingQuantity(draft,item,'bottle'),count);
+  assert.equal(servingAmount(draft,1,'measure:bottle'),amount);
+ }
+ assert.equal(directServingQuantity({...item,measures:[{label:'glass',amount:425}]},item,'glass'),1);
+ assert.equal(directServingQuantity({...item,baseUnit:'g'},item,'bottle'),1);
+ assert.equal(directServingQuantity(item,null,'bottle'),1);
+ const recipe={id:'muffins',type:'Dish',recipeYield:{quantity:6,unit:'Muffin'},measures:[{label:'Each',amount:1}]};
+ assert.equal(directServingQuantity({...recipe,measures:[{label:'Each',amount:.7}]},recipe,'Each'),.7);
+});

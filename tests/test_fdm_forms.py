@@ -87,9 +87,15 @@ with sync_playwright() as p:
     assert page.locator('.fdm-save-dialog [data-action]').all_text_contents()==[
         'Update original Food Item','Save as new Food Item']
     page.locator('.fdm-save-close').click()
+    row.locator('.measure-grams').dblclick()
+    row.locator('.measure-grams').fill('105')
     page.locator('#food-measures .measure-record').first.click()
     assert not page.evaluate('window.__writes.library')
     assert len(page.evaluate('window.__writes.record'))==1
+    assert page.evaluate('window.__writes.record[0].payload.quantity')==0.7
+    assert page.evaluate('window.__writes.record[0].payload.snapshotBasis.quantity')==0.7
+    assert page.evaluate('window.__writes.record[0].payload.nutrition.protein')==3.99
+    assert 'x0.7' in page.locator('#diary-records').inner_text()
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
     # Open directly from favourites, then request the real fibre estimator.

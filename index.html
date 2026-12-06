@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.133</title>
+  <title>Jules Berne's Pie Chart — v0.1.134</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.133.
+/* Jules Berne's Pie Chart — single visual system, v0.1.134.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -717,12 +717,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.133"></script><script src="calorie-budget.js?v=0.1.133"></script>
-<script src="piechart-shared.js?v=0.1.133"></script>
-<script src="piechart-entry-flows.js?v=0.1.133"></script>
-<script src="piechart-fdm-flows.js?v=0.1.133"></script>
-<script src="piechart-chart-data.js?v=0.1.133"></script>
-<script>/* PieChart v0.1.133 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.134"></script><script src="calorie-budget.js?v=0.1.134"></script>
+<script src="piechart-shared.js?v=0.1.134"></script>
+<script src="piechart-entry-flows.js?v=0.1.134"></script>
+<script src="piechart-fdm-flows.js?v=0.1.134"></script>
+<script src="piechart-chart-data.js?v=0.1.134"></script>
+<script>/* PieChart v0.1.134 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2118,7 +2118,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.133';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.134';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2523,6 +2523,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const previous=recipe?null:window.PieChartShared.previousFoodServing(item,db.state.foodEntries||[]);
     const initialUnit=directMeasure?'measure:'+directMeasure:previous?.unit||(item.defaultMeasure&&(item.measures||[]).some(m=>m.label===item.defaultMeasure)?'measure:'+item.defaultMeasure:(recipe?'whole':'base'));
     const initialQuantity=directMeasure?1:previous?.quantity??(item.defaultMeasure||recipe?1:100);
+    const recordedQuantity=()=>directMeasure?window.PieChartShared.directServingQuantity(item,approvedFoods.find(x=>x.id===item.id),directMeasure):Number(quantityInput.value);
     showEntry('Record '+(item.type||'Food Item'),`<form class="entry-form" id="food-record-form">
       <strong>${safe(item.name)}</strong>
       <label for="food-record-quantity">Quantity</label>
@@ -2552,7 +2553,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const waterPrecise=(calculated.waterMlPer100||0)*a/100;
       const totals=Object.fromEntries(Object.entries(precise).map(([k,v])=>[k,roundFood(v)]));
       return {waterMl:roundFood(waterPrecise),nutrition:totals,amount:a,
-        snapshotBasis:{quantity:Number(quantityInput.value),nutrition:precise,waterMl:waterPrecise}};
+        snapshotBasis:{quantity:recordedQuantity(),nutrition:precise,waterMl:waterPrecise}};
     }
     function update(){
       const entry=snapshot();
@@ -2573,7 +2574,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const unitKey=unitInput.value;
       try{
         db.recordFood(activeDate(),{itemId:item.id,name:item.name,type:item.type||'Food Item',
-          quantity:Number(quantityInput.value),unit:unitKey==='whole'?'whole':unitOf(item),
+          quantity:recordedQuantity(),unit:unitKey==='whole'?'whole':unitOf(item),
           measure:unitKey.startsWith('measure:')?unitKey.slice(8):null,
           waterMl:entry.waterMl,nutrition:entry.nutrition,
           snapshotBasis:entry.snapshotBasis,source:'food-library'},origin==='water'?{onWriteError:announceWaterSyncFailure}:undefined);
@@ -5429,7 +5430,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.133" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.133"></script>
+<script src="piechart-updates.js?v=0.1.134" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.134"></script>
 </body>
 </html>

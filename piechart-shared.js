@@ -47,6 +47,17 @@
     const amount=Number(measure.amount)*(item.recipeYield&&Number.isFinite(recipeWeight)?recipeWeight/Number(item.recipeYield.quantity):1);
     return Number.isFinite(amount)&&amount>0?n*amount:null;
   };
+  // Direct recording uses the edited measure amount, but its count is relative
+  // to the existing named serving when the measurement basis is unchanged.
+  const directServingQuantity=(draft,original,label)=>{
+    if(!original||draft.id!==original.id||draft.type!==original.type)return 1;
+    const basis=item=>item.recipeYield?.unit||(item.baseUnit==='mL'?'mL':'g');
+    if(basis(draft)!==basis(original))return 1;
+    const amount=Number(draft.measures?.find(m=>m.label===label)?.amount);
+    const reference=Number(original.measures?.find(m=>m.label===label)?.amount);
+    if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(reference)||reference<=0)return 1;
+    return amount/reference;
+  };
   // Read only the current account's existing consumption records. The most
   // recently recorded serving wins, regardless of its selected diary date.
   const previousFoodServing=(item,entries)=>{
@@ -73,7 +84,7 @@
     return servingSteps.reduce((nearest,n)=>Math.abs(n-value)<Math.abs(nearest-value)?n:nearest);
   };
   window.PieChartShared=Object.freeze({
-    snapServingQuantity,servingQuantityOptions,
+    snapServingQuantity,servingQuantityOptions,directServingQuantity,
     round,kcalToKj,kjToKcal,localDay,validDay,
     isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount,previousFoodServing
   });
