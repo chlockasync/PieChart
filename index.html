@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.132</title>
+  <title>Jules Berne's Pie Chart — v0.1.133</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.132.
+/* Jules Berne's Pie Chart — single visual system, v0.1.133.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -580,9 +580,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fdm-star input{position:absolute;opacity:0;width:32px;height:32px}
 .fdm-star span{opacity:.45}.fdm-star input:checked+span{opacity:1}.fdm-star input:focus-visible+span{outline:2px solid #8262cf}
 .fdm-measures{padding:16px 0 22px;border-bottom:1px solid #dfe7ef;margin-bottom:8px}
-.fdm-measures .food-measure-row{grid-template-columns:22px 22px minmax(0,1fr) 82px auto 64px;align-items:center;gap:4px}
+.fdm-measures .food-measure-row{grid-template-columns:22px 22px minmax(0,1fr) minmax(100px,1fr) 64px;align-items:center;gap:4px}
 .fdm-measures .food-measure-amount{display:contents}
-.fdm-measures .food-measure-unit{position:static;transform:none;max-width:55px;overflow-wrap:anywhere}
+.food-measure-unit{display:none}
 .fdm-measures .measure-picker .measure-name{padding-left:5px;padding-right:22px}
 .fdm-measures .measure-picker .measure-toggle{width:20px}
 .fdm-measures .food-measure-row:first-child .measure-remove{visibility:hidden}
@@ -601,14 +601,14 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fdm-nutrient-heading{font-size:13px;font-weight:700;margin-top:18px}.fdm-barcode{margin-top:24px;margin-bottom:16px}
 .recipe-line input{appearance:textfield;padding:8px 4px}.recipe-line input::-webkit-inner-spin-button,.recipe-line input::-webkit-outer-spin-button{appearance:none;margin:0}.food-compose .recipe-totals{margin-top:12px}
 .fdm-quantity-picker{position:relative;min-width:0;width:100%}
-.fdm-quantity-picker input[type=number]{padding:8px 21px 8px 4px!important;min-width:0;width:100%;appearance:textfield;text-align:center}
+ .fdm-quantity-picker input[type=number]{padding:8px 24px 8px 8px!important;min-width:0;width:100%;appearance:textfield;text-align:left}
 .fdm-quantity-picker input::-webkit-inner-spin-button,.fdm-quantity-picker input::-webkit-outer-spin-button{appearance:none;margin:0}
-.fdm-quantity-picker .fdm-quantity-select{position:absolute;right:0;top:0;height:100%;width:22px;opacity:0;cursor:pointer;padding:0}
-.fdm-quantity-picker .fdm-quantity-arrow{position:absolute;right:5px;top:50%;transform:translateY(-50%);pointer-events:none;color:#52657e;font-size:12px}
-.fdm-quantity-picker .fdm-quantity-label{display:none;position:absolute;left:4px;right:21px;top:50%;transform:translateY(-50%);pointer-events:none;text-align:center;font-size:13px;color:var(--ink)}
-.fdm-quantity-picker input[data-number-typing-mode=locked][data-fraction=true]{color:transparent}
-.fdm-quantity-picker input[data-number-typing-mode=locked][data-fraction=true]~.fdm-quantity-label{display:block}
-.fdm-quantity-picker:focus-within{outline:1px solid #8262cf;border-radius:8px}
+.fdm-quantity-picker .fdm-quantity-arrow{position:absolute;right:1px;top:1px;bottom:1px;width:22px;border:0;background:transparent;color:#52657e;font-size:12px;padding:0;cursor:pointer}
+.fdm-quantity-picker .fdm-quantity-label{display:none;position:absolute;left:8px;right:24px;top:50%;transform:translateY(-50%);pointer-events:none;text-align:left;color:var(--ink);font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fdm-quantity-picker input:not([data-number-typing-mode=editing]){color:transparent}
+.fdm-quantity-picker input:not([data-number-typing-mode=editing])~.fdm-quantity-label{display:block}
+.fdm-quantity-picker .measure-option{display:block;width:100%;border:0;border-radius:0;background:#fff;text-align:left;padding:10px;font-weight:400;cursor:pointer}
+.fdm-quantity-picker .measure-option:focus,.fdm-quantity-picker .measure-option:hover{background:#eef3fa}
 
 #recipe-yield .food-measure-row{grid-template-columns:minmax(0,1fr) minmax(82px,0.8fr)}
 #recipe-yield .food-measure-amount{display:contents}
@@ -717,12 +717,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.132"></script><script src="calorie-budget.js?v=0.1.132"></script>
-<script src="piechart-shared.js?v=0.1.132"></script>
-<script src="piechart-entry-flows.js?v=0.1.132"></script>
-<script src="piechart-fdm-flows.js?v=0.1.132"></script>
-<script src="piechart-chart-data.js?v=0.1.132"></script>
-<script>/* PieChart v0.1.132 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.133"></script><script src="calorie-budget.js?v=0.1.133"></script>
+<script src="piechart-shared.js?v=0.1.133"></script>
+<script src="piechart-entry-flows.js?v=0.1.133"></script>
+<script src="piechart-fdm-flows.js?v=0.1.133"></script>
+<script src="piechart-chart-data.js?v=0.1.133"></script>
+<script>/* PieChart v0.1.133 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2118,7 +2118,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.132';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.133';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2867,7 +2867,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const heading=form.querySelector('#food-nutrient-unit');if(heading)heading.textContent=suffix;
     for(const b of form.querySelectorAll('[data-base-unit]'))b.setAttribute('aria-pressed',String(b.dataset.baseUnit===suffix));
     for(const row of form.querySelectorAll('.food-measure-row')){
-      row.querySelector('.food-measure-unit').textContent=suffix;
+      row.querySelector('.food-measure-unit').textContent=suffix;row.querySelector('.fdm-quantity-picker')?.refreshQuantity();
       row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one serving measure');
     }
   }
@@ -3483,7 +3483,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const yieldHost=compose.querySelector('#recipe-yield'),measureHost=compose.querySelector('#recipe-measures');
       const originalYield=restored?.recipeYield||existing?.recipeYield||{quantity:existing?.totalWeight||1,unit:existing?'g':'Serving'};
       const yieldRow=appendMeasureRow(originalYield.unit,originalYield.quantity,yieldHost);
-      yieldRow.querySelector('.measure-remove').hidden=true;yieldRow.querySelector('.food-measure-unit').hidden=true;
+      yieldRow.querySelector('.measure-remove').hidden=true;yieldRow.querySelector('.food-measure-unit').hidden=true;yieldRow.querySelector('.fdm-quantity-picker').refreshQuantity();
       const yieldName=yieldRow.querySelector('.measure-name'),yieldQuantity=yieldRow.querySelector('.measure-grams');
       const readYield=()=>({quantity:Number(yieldQuantity.value),unit:yieldName.value.trim()});
       function readMeasures(){
@@ -3496,7 +3496,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       for(const m of initialMeasures)addRecipeMeasure(m.label,m.amount);
       if(!initialMeasures.length)addRecipeMeasure(existing?originalYield.unit:'Each',existing?originalYield.quantity:1);
       compose.querySelector('#recipe-add-measure').onclick=()=>addRecipeMeasure();
-      const updateYieldUnits=()=>measureHost.querySelectorAll('.food-measure-unit').forEach(node=>node.textContent=yieldName.value);
+      const updateYieldUnits=()=>measureHost.querySelectorAll('.food-measure-unit').forEach(node=>{node.textContent=yieldName.value;node.parentElement.querySelector('.fdm-quantity-picker').refreshQuantity();});
       yieldName.addEventListener('input',updateYieldUnits);yieldName.addEventListener('change',()=>{updateYieldUnits();recalculate();});yieldQuantity.addEventListener('input',recalculate);
       const numberText=(n)=>nutrientText(n);
       function recalculate(){
@@ -3658,29 +3658,36 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 
     // Exact display order is intentional, including the two equivalent half choices.
     // Store numbers only; the chosen fraction is a presentation detail.
-    function attachFdmQuantityPicker(field){
+    function attachFdmQuantityPicker(field,unitNode=null){
       const wrapper=document.createElement('span');wrapper.className='fdm-quantity-picker';
       const label=document.createElement('span');label.className='fdm-quantity-label';label.setAttribute('aria-hidden','true');
-      const arrow=document.createElement('span');arrow.className='fdm-quantity-arrow';arrow.textContent='▾';arrow.setAttribute('aria-hidden','true');
-      const select=document.createElement('select');select.className='fdm-quantity-select';select.setAttribute('aria-label','Quantity options');
+      const arrow=document.createElement('button');arrow.type='button';arrow.className='fdm-quantity-arrow';arrow.textContent='▾';arrow.setAttribute('aria-label','Quantity options');arrow.setAttribute('aria-expanded','false');
+      const options=document.createElement('div');options.className='measure-options fdm-quantity-options';options.hidden=true;options.setAttribute('role','listbox');
       const choices=window.PieChartShared.servingQuantityOptions;
-      select.add(new Option('Choose quantity',''));select.options[0].hidden=true;select.options[0].disabled=true;
-      for(const choice of choices)select.add(new Option(choice.label,choice.label));
-      select.value='';
+      let chosenLabel=null;
+      const unit=()=>unitNode&&!unitNode.hidden?unitNode.textContent:'';
       const refresh=()=>{
         const n=Number(field.value),choice=choices.find(c=>c.label.includes('/')&&c.value===n);
-        field.dataset.fraction=String(!!choice);label.textContent=choice?.label||'';
-        if(select.value!==''&&choices.find(c=>c.label===select.value)?.value!==n)select.value='';
+        if(chosenLabel&&choices.find(c=>c.label===chosenLabel)?.value!==n)chosenLabel=null;
+        label.textContent=field.value===''?'':(chosenLabel||choice?.label||field.value)+unit();
+        for(const button of options.children)button.setAttribute('aria-selected',String(button.dataset.label===(chosenLabel||choice?.label||field.value)));
       };
-      select.addEventListener('change',()=>{
-        const choice=choices.find(c=>c.label===select.value);if(!choice)return;
-        field.value=String(choice.value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
-        // A deliberate decimal half stays decimal instead of being relabelled.
-        if(!choice.label.includes('/'))field.dataset.fraction='false';
-        select.value='';
+      wrapper.refreshQuantity=refresh;
+      const setOpen=open=>{options.hidden=!open;arrow.setAttribute('aria-expanded',String(open));if(open)refresh();};
+      for(const choice of choices){
+        const button=document.createElement('button');button.type='button';button.className='measure-option';button.dataset.label=choice.label;button.textContent=choice.label;button.setAttribute('role','option');
+        button.onclick=()=>{chosenLabel=choice.label;field.value=String(choice.value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));setOpen(false);arrow.focus();};
+        options.append(button);
+      }
+      arrow.onclick=()=>setOpen(options.hidden);
+      wrapper.addEventListener('focusout',e=>{if(!wrapper.contains(e.relatedTarget))setOpen(false);});
+      wrapper.addEventListener('keydown',e=>{
+        if(e.key==='Escape'&&!options.hidden){e.preventDefault();e.stopPropagation();setOpen(false);arrow.focus();}
+        if(e.key==='ArrowDown'&&e.target!==field){e.preventDefault();if(options.hidden)setOpen(true);const buttons=[...options.children];buttons[Math.min(buttons.indexOf(document.activeElement)+1,buttons.length-1)]?.focus();}
+        if(e.key==='ArrowUp'&&options.contains(document.activeElement)){e.preventDefault();const buttons=[...options.children];(buttons[buttons.indexOf(document.activeElement)-1]||arrow).focus();}
       });
       field.addEventListener('input',refresh);field.addEventListener('change',refresh);
-      field.parentNode?.insertBefore(wrapper,field);wrapper.append(field,label,arrow,select);refresh();
+      field.parentNode?.insertBefore(wrapper,field);wrapper.append(field,label,arrow,options);refresh();
       return wrapper;
     }
 
@@ -3722,7 +3729,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           host.insertBefore(row,others[index]||null);
         });
       }
-      attachFdmQuantityPicker(row.querySelector('.measure-grams'));
+      attachFdmQuantityPicker(row.querySelector('.measure-grams'),row.querySelector('.food-measure-unit'));
       host.append(row);return row;
     }
     function openFoodReview(item,isLocal,onSaved=null,snapshotRecipe=null,scanRestore=null){
@@ -4377,7 +4384,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(field.classList.contains('measure-grams'))return 'serving';
     const ingredient=field.closest('.recipe-line');
     if(ingredient){
-      const unit=ingredient.querySelector('select:not(.fdm-quantity-select)');
+      const unit=ingredient.querySelector('select');
       if(unit?.value!=='base')return 'serving';
       return unit?.options[0]?.textContent.trim()==='mL'?'ml':'g';
     }
@@ -5422,7 +5429,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.132" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.132"></script>
+<script src="piechart-updates.js?v=0.1.133" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.133"></script>
 </body>
 </html>

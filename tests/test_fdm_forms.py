@@ -70,13 +70,15 @@ with sync_playwright() as p:
     page,errors=setup();open_item(page)
     row=page.locator('#food-measures .food-measure-row').first
     assert row.evaluate("el=>[...el.children].map(c=>c.classList[0])")==['recipe-grip','measure-remove','measure-picker','food-measure-amount','entry-affirm']
-    assert row.locator('.fdm-quantity-select option').all_text_contents()[1:19]==['1/4','1/3','1/2','2/3','3/4','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1','2','3','4']
-    row.locator('.fdm-quantity-select').select_option('1/3')
+    assert row.locator('.fdm-quantity-options button').all_text_contents()[:18]==['1/4','1/3','1/2','2/3','3/4','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1','2','3','4']
+    row.locator('.fdm-quantity-arrow').click()
+    row.locator('.fdm-quantity-options button[data-label="1/3"]').click()
     assert float(row.locator('.measure-grams').input_value())==1/3
-    assert row.locator('.fdm-quantity-label').inner_text()=='1/3'
-    row.locator('.fdm-quantity-select').select_option('1')
+    assert row.locator('.fdm-quantity-label').inner_text()=='1/3g'
+    row.locator('.fdm-quantity-arrow').click()
+    row.locator('.fdm-quantity-options button[data-label="1"]').click()
     assert row.locator('.measure-record').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(130, 98, 207)'
-    assert row.locator('.measure-grams').evaluate("el=>el.clientWidth>=60 && getComputedStyle(el).paddingRight==='21px'")
+    assert row.locator('.measure-grams').evaluate("el=>el.clientWidth>=60 && getComputedStyle(el).paddingRight==='24px'")
     assert page.locator('#food-review .food-review-actions').evaluate("el=>getComputedStyle(el).position")=='static'
     page.locator('#food-n-protein').dblclick()
     page.locator('#food-n-protein').fill('3.8')
@@ -160,8 +162,8 @@ with sync_playwright() as p:
     assert page.locator('#recipe-lines .recipe-line').count()==1
     line=page.locator('#recipe-lines .recipe-line').first
     assert line.evaluate("el=>[...el.children].map(c=>c.classList[0]||c.tagName)")==['recipe-grip','recipe-remove','recipe-line-title','fdm-quantity-picker','SELECT']
-    assert line.locator('.fdm-quantity-select option').all_text_contents()[1:6]==['1/4','1/3','1/2','2/3','3/4']
-    assert page.locator('#recipe-yield .fdm-quantity-select option').all_text_contents()[1:6]==['1/4','1/3','1/2','2/3','3/4']
+    assert line.locator('.fdm-quantity-options button').all_text_contents()[:5]==['1/4','1/3','1/2','2/3','3/4']
+    assert page.locator('#recipe-yield .fdm-quantity-options button').all_text_contents()[:5]==['1/4','1/3','1/2','2/3','3/4']
     assert page.locator('#recipe-save').evaluate("el=>getComputedStyle(el.parentElement).position")=='static'
     page.locator('#recipe-item-search').fill('New Pumpkin')
     page.locator('#recipe-pick-list .food-create-row').first.click()
