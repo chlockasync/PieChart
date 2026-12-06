@@ -125,9 +125,10 @@ with sync_playwright() as p:
     page.locator('.measure-grams').dblclick()
     page.locator('.measure-grams').fill('150')
     page.locator('#food-approve').click()
-    assert page.locator('#food-record-form').is_visible()
-    page.locator('#food-record-unit').select_option('measure:glass')
-    page.locator('#food-record-form button[type=submit]').click()
+    assert page.locator('#food-record-form').count()==0
+    search.fill('Small Glass')
+    page.locator('#food-result-groups .food-result').filter(has_text='Small Glass').first.click()
+    page.locator('#food-measures .measure-record').first.click()
     assert page.evaluate('window.__writes.food.at(-1).payload.waterMl')==150
     assert 'Small Glass' in records.inner_text()
     assert 'Small Glass' in fav.inner_text()

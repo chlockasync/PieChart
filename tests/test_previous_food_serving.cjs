@@ -40,3 +40,12 @@ test('serving scrub includes fractions, tenths and whole quantities',()=>{
  for(const n of [.1,.2,1/4,.3,1/3,.4,1/2,.6,2/3,.7,3/4,.8,.9,1,2,3,4])assert.equal(snapServingQuantity(n),n);
  assert.equal(snapServingQuantity(2.4),2);
 });
+
+test('quantity picker includes exact ordered fraction and decimal labels with full numeric precision',()=>{
+ const options=window.PieChartShared.servingQuantityOptions;
+ assert.deepEqual(options.slice(0,18).map(x=>x.label),['1/4','1/3','1/2','2/3','3/4','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1','2','3','4']);
+ assert.equal(options[1].value,1/3);
+ assert.equal(options[3].value,2/3);
+ assert.equal(options[2].value,options[9].value);
+ assert.equal(options.at(-1).value,100);
+});

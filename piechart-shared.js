@@ -62,13 +62,18 @@
   };
   // Fractions and tenths share one monotonic scrub scale; equivalent
   // representations (1/2 and 0.5) are the same stored quantity.
+  const servingQuantityOptions=Object.freeze([
+    ...[['1/4',1/4],['1/3',1/3],['1/2',1/2],['2/3',2/3],['3/4',3/4]].map(([label,value])=>Object.freeze({label,value})),
+    ...Array.from({length:9},(_,i)=>Object.freeze({label:((i+1)/10).toFixed(1),value:(i+1)/10})),
+    ...Array.from({length:100},(_,i)=>Object.freeze({label:String(i+1),value:i+1}))
+  ]);
   const servingSteps=[.1,.2,1/4,.3,1/3,.4,1/2,.6,2/3,.7,3/4,.8,.9,1];
   const snapServingQuantity=value=>{
     if(value>=1)return Math.round(value);
     return servingSteps.reduce((nearest,n)=>Math.abs(n-value)<Math.abs(nearest-value)?n:nearest);
   };
   window.PieChartShared=Object.freeze({
-    snapServingQuantity,
+    snapServingQuantity,servingQuantityOptions,
     round,kcalToKj,kjToKcal,localDay,validDay,
     isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount,previousFoodServing
   });

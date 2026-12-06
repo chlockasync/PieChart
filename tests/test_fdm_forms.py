@@ -65,19 +65,28 @@ with sync_playwright() as p:
         assert page.locator('#food-review').is_visible()
     def assert_clean(errors):
         assert not errors,errors
-    # A changed shared Food Item opens the exact three existing choices, and
-    # choosing Record never changes the shared definition.
+    # A changed shared Food Item opens only the two save choices;
+    # the separate serving Record never changes the shared definition.
     page,errors=setup();open_item(page)
+    row=page.locator('#food-measures .food-measure-row').first
+    assert row.evaluate("el=>[...el.children].map(c=>c.classList[0])")==['recipe-grip','measure-remove','measure-picker','food-measure-amount','entry-affirm']
+    assert row.locator('.fdm-quantity-select option').all_text_contents()[1:19]==['1/4','1/3','1/2','2/3','3/4','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1','2','3','4']
+    row.locator('.fdm-quantity-select').select_option('1/3')
+    assert float(row.locator('.measure-grams').input_value())==1/3
+    assert row.locator('.fdm-quantity-label').inner_text()=='1/3'
+    row.locator('.fdm-quantity-select').select_option('1')
+    assert row.locator('.measure-record').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(130, 98, 207)'
+    assert row.locator('.measure-grams').evaluate("el=>el.clientWidth>=60 && getComputedStyle(el).paddingRight==='21px'")
+    assert page.locator('#food-review .food-review-actions').evaluate("el=>getComputedStyle(el).position")=='static'
     page.locator('#food-n-protein').dblclick()
     page.locator('#food-n-protein').fill('3.8')
     page.locator('#food-approve').click()
     assert page.locator('.fdm-save-dialog').count()==1
     assert page.locator('.fdm-save-dialog [data-action]').all_text_contents()==[
-        'Record serving with these values','Update original Food Item','Save as new Food Item']
-    page.locator('.fdm-save-dialog [data-action="record"]').click()
-    assert page.locator('#food-record-form').count()==1
+        'Update original Food Item','Save as new Food Item']
+    page.locator('.fdm-save-close').click()
+    page.locator('#food-measures .measure-record').first.click()
     assert not page.evaluate('window.__writes.library')
-    page.locator('#food-record-form button[type=submit]').click()
     assert len(page.evaluate('window.__writes.record'))==1
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
@@ -131,8 +140,8 @@ with sync_playwright() as p:
     assert len(writes['library'])==1,writes
     names=[f['name'] for f in writes['library'][0]['next']]
     assert 'Brown Rice' in names and 'Brown Rice Variation' in names,names
-    assert page.locator('#food-record-form').count()==1
-    assert_clean(errors);print('PASS Food Item: Save as new preserves original and offers recording');page.close()
+    assert page.locator('#food-record-form').count()==0
+    assert_clean(errors);print('PASS Food Item: Save as new preserves original without recording');page.close()
     # Nested recipe: adding a new ingredient opens Food Item review, then Back
     # restores the in-progress recipe's name, ingredient list, and submit handler.
     page,errors=setup()
@@ -149,6 +158,11 @@ with sync_playwright() as p:
     page.locator('#recipe-item-search').fill('Apple')
     page.locator('#recipe-pick-list .food-result').filter(has_text='Apple').first.click()
     assert page.locator('#recipe-lines .recipe-line').count()==1
+    line=page.locator('#recipe-lines .recipe-line').first
+    assert line.evaluate("el=>[...el.children].map(c=>c.classList[0]||c.tagName)")==['recipe-grip','recipe-remove','recipe-line-title','fdm-quantity-picker','SELECT']
+    assert line.locator('.fdm-quantity-select option').all_text_contents()[1:6]==['1/4','1/3','1/2','2/3','3/4']
+    assert page.locator('#recipe-yield .fdm-quantity-select option').all_text_contents()[1:6]==['1/4','1/3','1/2','2/3','3/4']
+    assert page.locator('#recipe-save').evaluate("el=>getComputedStyle(el.parentElement).position")=='static'
     page.locator('#recipe-item-search').fill('New Pumpkin')
     page.locator('#recipe-pick-list .food-create-row').first.click()
     assert page.locator('#food-review').is_visible()
@@ -156,7 +170,7 @@ with sync_playwright() as p:
     assert page.locator('#recipe-name').input_value()=='Garden Dish'
     assert page.locator('#recipe-lines .recipe-line').count()==1
     page.locator('#recipe-save').click()
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     writes=page.evaluate('window.__writes')
     assert len(writes['library'])==1,writes
     dish=[f for f in writes['library'][0]['next'] if f['name']=='Garden Dish'][0]
@@ -179,7 +193,7 @@ with sync_playwright() as p:
     variant=next(f for f in recipes if f['name']=='Rice Bowl Special')
     assert original['name']=='Rice Bowl' and variant['id']!=original['id']
     assert variant['linked'] and variant['parentId']==original['id'],variant
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     assert_clean(errors);print('PASS Dish: Save as new variation linked to parent, original intact');page.close()
     # Meal may contain a saved Dish as a whole component.
     page,errors=setup()
@@ -196,7 +210,7 @@ with sync_playwright() as p:
     assert meal['type']=='Meal' and len(meal['components'])==1,meal
     assert meal['components'][0]['itemId']=='dish-existing-123',meal
     assert meal['components'][0]['unit']=='whole',meal
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     assert_clean(errors);print('PASS Meal: nested Dish stored as whole component and recording separate');page.close()
     page,errors=setup()
     page.locator('#food-library-search').fill('Custom Test')
@@ -230,8 +244,7 @@ with sync_playwright() as p:
     assert page.locator('#food-n-protein').evaluate('el=>el.readOnly')
     assert_clean(errors);page.close();print('PASS new measures and nutrient keyboard navigation')
     page,errors=setup();open_item(page)
-    page.locator('#food-record-serving').click()
-    assert '1 cup of rice' in page.locator('#food-record-unit').inner_text()
+    assert page.locator('#food-measures .measure-name').first.input_value()=='1 cup of rice'
     assert_clean(errors);page.close();print('PASS measure names retain leading number')
     page,errors=setup()
     page.locator('#entry-close').click()

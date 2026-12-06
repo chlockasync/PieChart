@@ -56,19 +56,18 @@ with sync_playwright() as p:
         assert page.locator('#food-review').is_visible()
     def assert_clean(errors):
         assert not errors,errors
-    # A changed shared Food Item opens the exact three existing choices, and
-    # choosing Record never changes the shared definition.
+    # A changed shared Food Item opens only the two save choices;
+    # the separate serving Record never changes the shared definition.
     page,errors=setup();open_item(page)
     page.locator('#food-n-protein').dblclick()
     page.locator('#food-n-protein').fill('3.8')
     page.locator('#food-approve').click()
     assert page.locator('.fdm-save-dialog').count()==1
     assert page.locator('.fdm-save-dialog [data-action]').all_text_contents()==[
-        'Record serving with these values','Update original Food Item','Save as new Food Item']
-    page.locator('.fdm-save-dialog [data-action="record"]').click()
-    assert page.locator('#food-record-form').count()==1
+        'Update original Food Item','Save as new Food Item']
+    page.locator('.fdm-save-close').click()
+    page.locator('#food-measures .measure-record').first.click()
     assert not page.evaluate('window.__writes.library')
-    page.locator('#food-record-form button[type=submit]').click()
     assert len(page.evaluate('window.__writes.record'))==1
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
@@ -95,8 +94,8 @@ with sync_playwright() as p:
     assert len(writes['library'])==1,writes
     names=[f['name'] for f in writes['library'][0]['next']]
     assert 'Brown Rice' in names and 'Brown Rice Variation' in names,names
-    assert page.locator('#food-record-form').count()==1
-    assert_clean(errors);print('PASS Food Item: Save as new preserves original and offers recording');page.close()
+    assert page.locator('#food-record-form').count()==0
+    assert_clean(errors);print('PASS Food Item: Save as new preserves original without recording');page.close()
     # Nested recipe: adding a new ingredient opens Food Item review, then Back
     # restores the in-progress recipe's name, ingredient list, and submit handler.
     page,errors=setup()
@@ -114,7 +113,7 @@ with sync_playwright() as p:
     assert page.locator('#recipe-name').input_value()=='Garden Dish'
     assert page.locator('#recipe-lines .recipe-line').count()==1
     page.locator('#recipe-save').click()
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     writes=page.evaluate('window.__writes')
     assert len(writes['library'])==1,writes
     dish=[f for f in writes['library'][0]['next'] if f['name']=='Garden Dish'][0]
@@ -137,7 +136,7 @@ with sync_playwright() as p:
     variant=next(f for f in recipes if f['name']=='Rice Bowl Special')
     assert original['name']=='Rice Bowl' and variant['id']!=original['id']
     assert variant['linked'] and variant['parentId']==original['id'],variant
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     assert_clean(errors);print('PASS Dish: Save as new variation linked to parent, original intact');page.close()
     # Meal may contain a saved Dish as a whole component.
     page,errors=setup()
@@ -153,6 +152,6 @@ with sync_playwright() as p:
     assert meal['type']=='Meal' and len(meal['components'])==1,meal
     assert meal['components'][0]['itemId']=='dish-existing-123',meal
     assert meal['components'][0]['unit']=='whole',meal
-    assert page.locator('#food-record-form').count()==1
+    assert page.locator('#food-record-form').count()==0
     assert_clean(errors);print('PASS Meal: nested Dish stored as whole component and recording separate');page.close()
     browser.close()
