@@ -44,7 +44,7 @@
     if(label===null)return null;
     const measure=(item?.measures||[]).find(m=>m.label===label);
     if(!measure)return null;
-    const amount=Number(measure.amount)*(item.recipeYield&&Number.isFinite(recipeWeight)?recipeWeight/Number(item.recipeYield.quantity):1);
+    const amount=Number(measure.amount)*(item.recipeYield&&Number.isFinite(recipeWeight)&&measure.unit!=='g'?recipeWeight/Number(item.recipeYield.quantity):1);
     return Number.isFinite(amount)&&amount>0?n*amount:null;
   };
   // Direct recording uses the edited measure amount, but its count is relative
@@ -53,6 +53,8 @@
     if(!original||draft.id!==original.id||draft.type!==original.type)return 1;
     const basis=item=>item.recipeYield?.unit||(item.baseUnit==='mL'?'mL':'g');
     if(basis(draft)!==basis(original))return 1;
+    const draftMeasure=draft.measures?.find(m=>m.label===label),originalMeasure=original.measures?.find(m=>m.label===label);
+    if((draftMeasure?.unit||basis(draft))!==(originalMeasure?.unit||basis(original)))return 1;
     const amount=Number(draft.measures?.find(m=>m.label===label)?.amount);
     const reference=Number(original.measures?.find(m=>m.label===label)?.amount);
     if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(reference)||reference<=0)return 1;

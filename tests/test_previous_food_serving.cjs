@@ -63,3 +63,12 @@ test('direct recording counts a resized saved serving proportionally, not as one
  const recipe={id:'muffins',type:'Dish',recipeYield:{quantity:6,unit:'Muffin'},measures:[{label:'Each',amount:1}]};
  assert.equal(directServingQuantity({...recipe,measures:[{label:'Each',amount:.7}]},recipe,'Each'),.7);
 });
+
+test('recipe named yield and gram servings use distinct measurement bases',()=>{
+ const {servingAmount,directServingQuantity}=window.PieChartShared;
+ const recipe={id:'muffins',type:'Dish',recipeYield:{quantity:6,unit:'Muffin'},measures:[{label:'Each',amount:1,unit:'Muffin'},{label:'50g',amount:50,unit:'g'}]};
+ assert.equal(servingAmount(recipe,1,'measure:Each',420),70);
+ assert.equal(servingAmount(recipe,1,'measure:50g',420),50);
+ assert.equal(servingAmount(recipe,2,'measure:50g',420),100);
+ assert.equal(directServingQuantity({...recipe,measures:[{label:'Each',amount:.5,unit:'Muffin'}]},recipe,'Each'),.5);
+});

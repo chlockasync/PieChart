@@ -165,8 +165,8 @@ with sync_playwright() as p:
     assert page.locator('.measure-name').count()==1
     assert page.locator('.measure-name').input_value()==''
     page.locator('.measure-name').fill('glass')
-    page.locator('.measure-grams').dblclick()
-    page.locator('.measure-grams').fill('150')
+    page.locator('.food-serving-conversion input').dblclick()
+    page.locator('.food-serving-conversion input').fill('150')
     page.locator('#food-approve').click()
     assert page.locator('#food-record-form').count()==0
     search.fill('Small Glass')
