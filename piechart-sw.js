@@ -1,28 +1,28 @@
 /* Generated release inventory: regenerate with python tools/build_release.py VERSION. */
 // BEGIN RELEASE INVENTORY
-const RELEASE="0.1.128";
+const RELEASE="0.1.129";
 const ASSETS={
-  "index.html": "sha256-5BsQc5a0l1k5VVWDmc8Q1tbbxlkAyXl3YfuFP/X1ai0=",
+  "index.html": "sha256-3V4GN1VGzyTFNW1ctkdrkm3RdDvNz068e5hix2hmqGQ=",
   "manifest.webmanifest": "sha256-gEeRj2MZWByK2HRMQlvALWV3oy+ixDxm72nmzc8oEBg=",
   "icon-192.png": "sha256-w/4sXBfMn6HmExRJQ4jhCjfXCPukXJKvJwbGfEjp8sw=",
   "icon-512.png": "sha256-Qf/Vx8mrqg1YFEV0eKC5mDWznCxGWqfaGpItnXNO6Os=",
-  "activity-math.js?v=0.1.128": "sha256-KfIxIta93dvRZmsIwifa+33Y36dEUmUgYEXZ8THKofo=",
-  "calorie-budget.js?v=0.1.128": "sha256-Or/m0N+kxF0y2ei6eu2BKwYd50jNcUwOvXpb70mt+SE=",
-  "piechart-shared.js?v=0.1.128": "sha256-pSmQnBFYxPUB09lorI/bWs7lxl+4X8xKx4qx8a+tfI8=",
-  "piechart-entry-flows.js?v=0.1.128": "sha256-Kk4YZSmFnhIlIFkCp9uUk/AnNcGfuFx9TQ4glBv4pBw=",
-  "piechart-fdm-flows.js?v=0.1.128": "sha256-5lZyaOZUJ0jfI51/TfaIFOSV7KnoPYxHh7Cghy4yA9Y=",
-  "piechart-chart-data.js?v=0.1.128": "sha256-EWoFqHu+jjiQoog8/XadtrM+1H+UDrtINZ/epp+Zo9I=",
-  "piechart-updates.js?v=0.1.128": "sha256-gWBsjgNgsJi3LZyZIYqGJiuKZRL/QEmB1NwyK/JYcAE=",
-  "piechart-db.js?v=0.1.128": "sha256-qZSEsAGd2xSj7dRfCgIEgTFjwFCw3NGIkex27uVgqdQ=",
-  "firebase-config.js?v=0.1.128": "sha256-IsXhHLMkdYUYl8cPOQZX+kfsTorx00s1I18d0H7QQP0=",
-  "piechart-db-sync.mjs?v=0.1.128": "sha256-3Og+R/2mDyAvmPP8MRIzjawAQ6Ga4h8orfRrrfxkc8I=",
-  "piechart-local-store.mjs?v=0.1.128": "sha256-xQ6he8s5DcuyS2l5+BkJSq3ulfgMsf5qVxZ7ldln5Fk=",
-  "nz-concise-2021.js?v=0.1.128": "sha256-DJ3mKUyWvbO2bI/Vh+IVFM1/wK1e/atQRwDfNKVLnGE=",
-  "au-afcd-r3.js?v=0.1.128": "sha256-wTvflDTMWEGggZuwKbQ4lMG2LTzIZzgrTNiKd151IyY=",
-  "usda-foundation-2026.js?v=0.1.128": "sha256-HXU3C/ZNIMTIXKRu6sQNGP/mjkI7UGBNXjlXcDNW9FU=",
-  "nz-foodfiles-2024-fibre.js?v=0.1.128": "sha256-sY/28cUdagc8VPiaqgy9vyUwko/EPGmR2zQX1bM0Xmk=",
-  "afcd-food-groups-r3.js?v=0.1.128": "sha256-qxH0d5DSBEoDIfQxK1fbvZEKnF+wtrv7pL57HUp36Dg=",
-  "fibre-groups.js?v=0.1.128": "sha256-RKygLVbj0nGT9meN43lmbIwYGvRAqzH8WjPokgqQFIg="
+  "activity-math.js?v=0.1.129": "sha256-KfIxIta93dvRZmsIwifa+33Y36dEUmUgYEXZ8THKofo=",
+  "calorie-budget.js?v=0.1.129": "sha256-Or/m0N+kxF0y2ei6eu2BKwYd50jNcUwOvXpb70mt+SE=",
+  "piechart-shared.js?v=0.1.129": "sha256-pSmQnBFYxPUB09lorI/bWs7lxl+4X8xKx4qx8a+tfI8=",
+  "piechart-entry-flows.js?v=0.1.129": "sha256-Kk4YZSmFnhIlIFkCp9uUk/AnNcGfuFx9TQ4glBv4pBw=",
+  "piechart-fdm-flows.js?v=0.1.129": "sha256-5lZyaOZUJ0jfI51/TfaIFOSV7KnoPYxHh7Cghy4yA9Y=",
+  "piechart-chart-data.js?v=0.1.129": "sha256-EWoFqHu+jjiQoog8/XadtrM+1H+UDrtINZ/epp+Zo9I=",
+  "piechart-updates.js?v=0.1.129": "sha256-4dSBnBHclbzuYk2U3zYU7dxIL6L2gWJu5MWRUupd3Rk=",
+  "piechart-db.js?v=0.1.129": "sha256-nUpaZNrdNkdu/o0oDngJd54Ox6KtgAuSPwXJRx5aZhA=",
+  "firebase-config.js?v=0.1.129": "sha256-IsXhHLMkdYUYl8cPOQZX+kfsTorx00s1I18d0H7QQP0=",
+  "piechart-db-sync.mjs?v=0.1.129": "sha256-3Og+R/2mDyAvmPP8MRIzjawAQ6Ga4h8orfRrrfxkc8I=",
+  "piechart-local-store.mjs?v=0.1.129": "sha256-xQ6he8s5DcuyS2l5+BkJSq3ulfgMsf5qVxZ7ldln5Fk=",
+  "nz-concise-2021.js?v=0.1.129": "sha256-DJ3mKUyWvbO2bI/Vh+IVFM1/wK1e/atQRwDfNKVLnGE=",
+  "au-afcd-r3.js?v=0.1.129": "sha256-wTvflDTMWEGggZuwKbQ4lMG2LTzIZzgrTNiKd151IyY=",
+  "usda-foundation-2026.js?v=0.1.129": "sha256-HXU3C/ZNIMTIXKRu6sQNGP/mjkI7UGBNXjlXcDNW9FU=",
+  "nz-foodfiles-2024-fibre.js?v=0.1.129": "sha256-sY/28cUdagc8VPiaqgy9vyUwko/EPGmR2zQX1bM0Xmk=",
+  "afcd-food-groups-r3.js?v=0.1.129": "sha256-qxH0d5DSBEoDIfQxK1fbvZEKnF+wtrv7pL57HUp36Dg=",
+  "fibre-groups.js?v=0.1.129": "sha256-RKygLVbj0nGT9meN43lmbIwYGvRAqzH8WjPokgqQFIg="
 };
 // END RELEASE INVENTORY
 const scope=self.registration.scope;
@@ -76,12 +76,12 @@ async function stage(){
 }
 self.addEventListener('install',event=>event.waitUntil(stage()));
 self.addEventListener('message',event=>{
-  if(event.data?.type!=='PIECHART_ACTIVATE_WHEN_HIDDEN'||!event.source?.id)return;
+  if(!['PIECHART_ACTIVATE_WHEN_HIDDEN','PIECHART_ACTIVATE_NOW'].includes(event.data?.type)||!event.source?.id)return;
   event.waitUntil((async()=>{
     const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(isAppWindow);
     // Other documents may have unsaved operations. Without their consent, wait
     // for normal browser activation instead. No client is ever navigated.
-    if(windows.length===1&&windows[0].id===event.source.id&&windows[0].visibilityState==='hidden')await self.skipWaiting();
+    if(windows.length===1&&windows[0].id===event.source.id&&(event.data.type==='PIECHART_ACTIVATE_NOW'||windows[0].visibilityState==='hidden'))await self.skipWaiting();
   })());
 });
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -89,7 +89,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   // Cold activation can remove old shells; never touch Firebase/browser storage.
   const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(isAppWindow);
   if(!windows.length){for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==cacheName)await caches.delete(key);}
-  // No clients.claim(), reload, navigate, or controllerchange page handler.
+  // No clients.claim() or worker-driven navigation; only an explicit Settings request can reload the page.
 })()));
 async function currentAsset(url){
   const cache=await caches.open(cacheName);

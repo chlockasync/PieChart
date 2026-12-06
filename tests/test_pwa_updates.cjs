@@ -105,3 +105,30 @@ test('stale release and reused release identifiers cannot overwrite a completed 
   await assert.rejects(f.fire('install'),/Release version reused/);
   assert.ok(await current.match(f.scope+'index.html'));
 });
+test('manual update activates verified waiting worker and reloads only on request',async()=>{
+  const f=fixture();let reloads=0;
+  f.win.location.reload=()=>reloads++;
+  f.registration.waiting={state:'installed',postMessage(message){assert.equal(message.type,'PIECHART_ACTIVATE_NOW');this.state='activated';}};
+  const messages=[];await f.monitor.updateNow(x=>messages.push(x));
+  assert.equal(reloads,1);assert.equal(messages.at(-1),'Reloading…');
+});
+test('manual update blocks pending writes and open editors',async()=>{
+  const f=fixture();f.win.PieChartDB.hasUnsyncedWrites=()=>true;
+  const messages=[];await f.monitor.updateNow(x=>messages.push(x));
+  assert.match(messages[0],/synchronise/);
+  f.win.PieChartDB.hasUnsyncedWrites=()=>false;
+  f.doc.getElementById=id=>id==='entry-backdrop'?{hidden:false}:null;
+  await f.monitor.updateNow(x=>messages.push(x));assert.match(messages.at(-1),/open operations/);
+});
+test('manual check reports current release without reloading',async()=>{
+  const f=fixture();f.doc.title='PieChart v'+release;
+  f.win.fetch=async()=>new Response(JSON.stringify({version:release}));
+  const messages=[];await f.monitor.updateNow(x=>messages.push(x));assert.equal(messages.at(-1),'Already up to date.');
+});
+test('explicit worker activation allows one visible app but never multiple windows',async()=>{
+  const f=workerFixture();await f.fire('install');
+  const message={data:{type:'PIECHART_ACTIVATE_NOW'},source:{id:'one'}};
+  f.windows=[{id:'one',url:f.scope,visibilityState:'visible'},{id:'two',url:f.scope,visibilityState:'hidden'}];
+  await f.fire('message',message);assert.equal(f.skipCount,0);
+  f.windows=[{id:'one',url:f.scope,visibilityState:'visible'}];await f.fire('message',message);assert.equal(f.skipCount,1);
+});
