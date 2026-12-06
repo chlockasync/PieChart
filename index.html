@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.127</title>
+  <title>Jules Berne's Pie Chart — v0.1.128</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.127.
+/* Jules Berne's Pie Chart — single visual system, v0.1.128.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -578,6 +578,30 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fdm-save-dialog {max-height:calc(var(--dialog-visible-height,100dvh) - 24px)}
 .fdm-save-dialog .fdm-new-submit {position:sticky;bottom:0}
 
+.food-review,.food-compose{position:relative}
+#fdm-title-star{border:0;background:transparent;color:#9b8750;font-size:25px;padding:0 8px;cursor:pointer}#fdm-title-star[hidden]{display:none}.fdm-star{display:none}
+.fdm-star input{position:absolute;opacity:0;width:32px;height:32px}
+.fdm-star span{opacity:.45}.fdm-star input:checked+span{opacity:1}.fdm-star input:focus-visible+span{outline:2px solid #8262cf}
+.fdm-measures{padding:16px 0 22px;border-bottom:1px solid #dfe7ef;margin-bottom:8px}
+.fdm-measures .food-measure-row{grid-template-columns:minmax(0,1fr) minmax(75px,0.8fr) auto 26px;align-items:center}
+.fdm-measures .food-measure-row:first-child{grid-template-columns:minmax(0,1fr) minmax(75px,0.8fr) auto}.fdm-measures .food-measure-row:first-child .measure-remove{display:none}
+.fdm-measures .food-measure-row:first-child::after{content:'Other common measures';grid-column:1/-1;font-size:13px;font-weight:700;margin:16px 0 2px;color:#435875}
+.fdm-measures .measure-remove{border:0;background:transparent;color:#8190a4;font-size:20px}
+.fdm-measures .measure-record{background:#8262cf;color:white;border:0;padding:8px;font-size:12px}
+.fdm-water-toggle{display:flex;align-items:center;border:1px solid #bfcede;border-radius:11px;background:white;padding:3px;min-height:43px}
+.fdm-water-toggle>input{position:absolute;opacity:0;width:1px}
+.fdm-water-toggle>label,.fdm-water-toggle #food-water-controls{flex:1;text-align:center;padding:6px;border-radius:8px}
+.fdm-water-toggle>input:not(:checked)~.fdm-water-off{background:#e2dbf4}
+.fdm-water-toggle>input:checked~.fdm-water-on{display:none}
+#food-water-controls:not([hidden]){display:flex;align-items:center;justify-content:center;background:#e2dbf4}
+#food-water-controls input{border:0;background:transparent;padding:0;max-width:45px;text-align:right;appearance:textfield}
+.fdm-unit-toggle button{flex:1;border:0;background:transparent;border-radius:8px;padding:7px;color:inherit;font-weight:800}.fdm-unit-toggle button[aria-pressed=true]{background:#e2dbf4}
+#food-water-controls input::-webkit-inner-spin-button{appearance:none}
+.fdm-nutrient-heading{font-size:13px;font-weight:700;margin-top:18px}.fdm-barcode{margin-top:24px;margin-bottom:16px}
+.recipe-line{border-bottom:0}.food-compose .recipe-totals{margin-top:12px}
+#recipe-yield .food-measure-row{grid-template-columns:minmax(0,1fr) minmax(75px,0.8fr)}
+.food-review [hidden],.food-compose [hidden]{display:none!important}
+.fdm-title-star:focus-visible{outline:2px solid var(--ink)}
 </style>
   
   
@@ -667,7 +691,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 
     <div class="entry-backdrop" id="entry-backdrop" hidden>
       <section class="entry-sheet" role="dialog" aria-modal="true" aria-labelledby="entry-heading">
-        <div class="entry-titlebar"><h2 id="entry-heading">Record</h2><div class="entry-title-actions">
+        <div class="entry-titlebar"><h2 id="entry-heading">Record</h2><div class="entry-title-actions"><button type="button" id="fdm-title-star" aria-label="Favourite" aria-pressed="false" hidden>☆</button>
           <div class="entry-day-nav" id="entry-day-nav" role="group" aria-label="Browse daily records" hidden>
             <button type="button" class="chart-date-arrow entry-day-arrow" id="entry-day-prev" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
             <button type="button" class="chart-date-arrow entry-day-arrow" id="entry-day-next" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
@@ -680,12 +704,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.127"></script><script src="calorie-budget.js?v=0.1.127"></script>
-<script src="piechart-shared.js?v=0.1.127"></script>
-<script src="piechart-entry-flows.js?v=0.1.127"></script>
-<script src="piechart-fdm-flows.js?v=0.1.127"></script>
-<script src="piechart-chart-data.js?v=0.1.127"></script>
-<script>/* PieChart v0.1.127 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.128"></script><script src="calorie-budget.js?v=0.1.128"></script>
+<script src="piechart-shared.js?v=0.1.128"></script>
+<script src="piechart-entry-flows.js?v=0.1.128"></script>
+<script src="piechart-fdm-flows.js?v=0.1.128"></script>
+<script src="piechart-chart-data.js?v=0.1.128"></script>
+<script>/* PieChart v0.1.128 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -1812,6 +1836,15 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   const entryBackdrop=document.getElementById('entry-backdrop');
   const entryContent=document.getElementById('entry-content');
   const entryHeading=document.getElementById('entry-heading');
+  const titleStar=document.getElementById('fdm-title-star');
+  function refreshTitleStar(){
+    const active=[...document.querySelectorAll('#food-favourite,#recipe-favourite')].find(node=>!node.closest('[hidden]')&&node.closest('form')?.getClientRects().length);
+    titleStar.hidden=!active;
+    if(active){titleStar.textContent=active.checked?'★':'☆';titleStar.setAttribute('aria-pressed',String(active.checked));titleStar.onclick=()=>{active.checked=!active.checked;active.dispatchEvent(new Event('change',{bubbles:true}));refreshTitleStar();};}
+  }
+  new MutationObserver(refreshTitleStar).observe(document.getElementById('entry-content'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  document.getElementById('entry-content').addEventListener('change',refreshTitleStar);
+
   const closeEntry=document.getElementById('entry-close');
   const entryDayNav=document.getElementById('entry-day-nav');
   let dailyNavScreen=null;
@@ -1917,7 +1950,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         totals[k]+=val*amount/100;
       }
     }
-    if(weight<=0)throw new Error('Recipe has no measurable quantity.');
+    if(['g','mL'].includes(item.recipeYield?.unit)){weight=Number(item.recipeYield.quantity);estimatedWeight=false;}
+    if(!Number.isFinite(weight)||weight<=0)throw new Error('Recipe has no measurable quantity.');
     const values=Object.fromEntries(Object.keys(totals).map(k=>[k,roundFood(totals[k]*100/weight)]));
     return {values,totals,weight:roundFood(weight,2),estimatedWeight,namedWaterMl,containsWater,waterMl:roundFood(waterMl),waterMlPer100:roundFood(waterMl*100/weight)};
   }
@@ -1926,7 +1960,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       if(!isRecipe(item))continue;
       try{
         const calc=nutritionOf(item);
-        Object.assign(item,{values:calc.values,totalWeight:calc.weight,estimatedWeight:calc.estimatedWeight,waterMlPer100:roundFood(calc.waterMlPer100)});
+        Object.assign(item,{values:calc.values,totalWeight:calc.weight,estimatedWeight:calc.estimatedWeight,waterMlPer100:roundFood(calc.waterMlPer100)});delete item.recipeError;
       }catch(error){item.recipeError=error.message;}
     }
   }
@@ -2071,7 +2105,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.127';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.128';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2139,9 +2173,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }catch(error){console.warn('Reference not available on this device',error)}
     return nzFoodReference;
   }
-  let barcodeScanStateListener=null,barcodeScanGeneration=0;
+  let barcodeScanStateListener=null,barcodeScanGeneration=0,barcodeOrientationLocked=false;
   function stopBarcodeScan(){
     barcodeScanGeneration++;
+    if(barcodeOrientationLocked){try{screen.orientation?.unlock?.();}catch{}barcodeOrientationLocked=false;}
     scannerActive=false;
     if(scannerStream){scannerStream.getTracks().forEach(track=>track.stop());scannerStream=null;}
     document.getElementById('food-scanner')?.remove();
@@ -2161,12 +2196,15 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const thisScan=barcodeScanGeneration;
     onScanState(true);
     try{
+      if(screen.orientation?.lock){try{await screen.orientation.lock(screen.orientation.type.startsWith('landscape')?'landscape':'portrait');if(thisScan!==barcodeScanGeneration){screen.orientation.unlock();return;}barcodeOrientationLocked=true;}catch{ /* Browser may restrict orientation lock. */ }}
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
       if(!scannerActive||thisScan!==barcodeScanGeneration){stream.getTracks().forEach(track=>track.stop());return;}
       scannerStream=stream;
       const preview=document.createElement('div');preview.id='food-scanner';preview.className='food-camera-message';
       preview.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Point camera at barcode</b><button type="button" id="close-food-camera" class="food-secondary-action">Cancel</button></div><video autoplay playsinline muted style="width:100%;max-height:140px;object-fit:cover;border-radius:8px;margin-top:6px"></video>';
-      (container||document.getElementById('food-browse')).prepend(preview);
+      const host=container||document.getElementById('food-browse');
+      const anchor=host.querySelector('.food-lookup-controls,[data-barcode-row]');
+      if(anchor)anchor.after(preview);else host.prepend(preview);
       preview.querySelector('#close-food-camera').addEventListener('click',stopBarcodeScan);
       const video=preview.querySelector('video');video.srcObject=stream;await video.play();
       const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','itf']});
@@ -2439,8 +2477,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   // snapshotted at entry time, so editing the shared FDM later cannot rewrite
   // a historical diary record.
   const measureName=label=>String(label||'');
-  const unitOf=item=>isRecipe(item)?'g':item.baseUnit==='mL'?'mL':'g';
-  const measureOption=(m,item)=>`${measureName(m.label)} (${roundFood(Number(m.amount))} ${unitOf(item)} each)`;
+  const unitOf=item=>(isRecipe(item)?item.recipeYield?.unit:item.baseUnit)==='mL'?'mL':'g';
+  const measureOption=(m,item)=>`${measureName(m.label)} (${roundFood(Number(m.amount))} ${item.recipeYield?.unit||unitOf(item)} each)`;
   function waitForLocalRecords(action){
     const identity=localAccount();
     if(!identity?.uid)return false;
@@ -2453,8 +2491,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     const pending=deferredLocalEntry;deferredLocalEntry=null;
     if(pending&&localAccount()?.uid===pending.uid)pending.action();
   });
-  function openFoodRecord(item,origin='food'){
-    if(waitForLocalRecords(()=>openFoodRecord(item,origin)))return;
+  function openFoodRecord(item,origin='food',directMeasure=null){
+    if(waitForLocalRecords(()=>openFoodRecord(item,origin,directMeasure)))return;
     const db=window.PieChartDB;
     if(!db||db.state.mode!=='connected'||!db.state.uid){
       showEntry('Recording unavailable','<div class="entry-form"><p>Sign in with an authorised account to record food.</p><button type="button" class="entry-cancel" id="food-record-close">Close</button></div>');
@@ -2467,11 +2505,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     }
     const recipe=isRecipe(item);
     const units=[...(recipe?[{key:'whole',label:'Whole '+item.type.toLowerCase()}]:[]),
-      {key:'base',label:recipe?'g':item.baseUnit==='mL'?'mL':'g'},
+      {key:'base',label:unitOf(item)},
       ...(item.measures||[]).filter(m=>Number(m.amount)>0).map(m=>({key:'measure:'+m.label,label:measureOption(m,item)}))];
     const previous=recipe?null:window.PieChartShared.previousFoodServing(item,db.state.foodEntries||[]);
-    const initialUnit=previous?.unit||(recipe?'whole':'base');
-    const initialQuantity=previous?.quantity??(recipe?1:100);
+    const initialUnit=directMeasure?'measure:'+directMeasure:previous?.unit||(item.defaultMeasure&&(item.measures||[]).some(m=>m.label===item.defaultMeasure)?'measure:'+item.defaultMeasure:(recipe?'whole':'base'));
+    const initialQuantity=directMeasure?1:previous?.quantity??(item.defaultMeasure||recipe?1:100);
     showEntry('Record '+(item.type||'Food Item'),`<form class="entry-form" id="food-record-form">
       <strong>${safe(item.name)}</strong>
       <label for="food-record-quantity">Quantity</label>
@@ -2531,6 +2569,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         dismissEntry();openFoodDiary(origin);
       }catch(error){alert.textContent=error.message;}
     });
+    if(directMeasure)form.requestSubmit();
   }
   function diaryUnit(entry){
     if(entry.unit==='whole')return entry.type==='Dish'?'dish':'meal';
@@ -2782,7 +2821,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     // Rebuild dynamic familiar measures before restoring individual fields.
     const measures=form.querySelector('#food-measures');
     if(measures&&Array.isArray(saved.measures)){
-      while(measures.firstChild)measures.firstChild.querySelector('.measure-remove')?.click();
+      while(measures.firstChild)measures.firstChild.remove();
       for(const m of saved.measures){
         form.querySelector('#food-add-measure')?.click();
         const row=measures.lastElementChild;
@@ -2812,9 +2851,11 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   function refreshFoodMeasureUnits(form){
     const suffix=form.querySelector('#food-base-unit')?.value;
     if(!suffix)return;
+    const heading=form.querySelector('#food-nutrient-unit');if(heading)heading.textContent=suffix;
+    for(const b of form.querySelectorAll('[data-base-unit]'))b.setAttribute('aria-pressed',String(b.dataset.baseUnit===suffix));
     for(const row of form.querySelectorAll('.food-measure-row')){
       row.querySelector('.food-measure-unit').textContent=suffix;
-      row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one familiar unit');
+      row.querySelector('.measure-grams').setAttribute('aria-label',suffix+' in one serving measure');
     }
   }
   function launchFoodScanHandoff({item,isLocal,diaryDate,diaryKind,review,status,recipe,search,fibreEstimate,waterTouched}){
@@ -2996,7 +3037,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         return waterView?info.containsWater:info.namedWaterMl<=(diaryDb?.state.waterFavouriteThreshold??100);
       }catch{return !waterView;}
     };
-    const recordFdm=item=>{abandonCurrentFoodScan();openFoodRecord(item,diaryKind);};
+    const recordFdm=(item,measure=null)=>{abandonCurrentFoodScan();openFoodRecord(item,diaryKind,measure);};
     clearTimeout(foodSearchTimer);foodFetchGeneration++;stopBarcodeScan();
     const foodSearchMarkup='<div class="food-lookup-controls"><input class="food-search" id="food-library-search" type="search" autocomplete="off" aria-label="Search food name or barcode" placeholder="Food name or barcode" spellcheck="false"><button id="food-camera" type="button" title="Use camera to scan a barcode">Scan</button></div>';
     showEntry('Food library',`<div class="food-library-panel">
@@ -3393,8 +3434,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       const label=type.toLowerCase();
       entryHeading.textContent=(editing?'Edit ':'Make a ')+type;
       const defaultName=restored?.name??existing?.name??foodCapitalCase(searchName);
-      compose.innerHTML=`${editing?`<button type="button" class="food-record-action" id="recipe-record">Record serving of ${safe(foodCapitalCase(existing.name))}</button>`:''}<div class="food-field"><label for="recipe-name">${type} name</label><input id="recipe-name" maxlength="160" required value="${safe(defaultName)}"></div>
-        <div class="food-preferences-row wide"><label class="form-toggle"><input type="checkbox" id="recipe-favourite" ${existing?.favorite?'checked':''}> Favourite</label></div>
+      compose.innerHTML=`<div class="food-field"><label for="recipe-name">${type} name</label><input id="recipe-name" maxlength="160" required value="${safe(defaultName)}"></div>
+        <label class="fdm-star" aria-label="Favourite"><input type="checkbox" id="recipe-favourite" ${existing?.favorite?'checked':''}><span>★</span></label>
+        <div class="food-field fdm-measures"><label>Default serving measure</label><div id="recipe-measures" class="food-measures"></div><button type="button" id="recipe-add-measure" class="food-secondary-action">+ Add measure</button></div>
+        <div class="food-field"><label>Recipe yield</label><div class="food-measures" id="recipe-yield"></div></div>
         <div class="recipe-lines" id="recipe-lines"></div>
         <div class="food-field"><label for="recipe-item-search">Add to ${label}</label>
           <div class="food-lookup-controls"><input class="food-search" id="recipe-item-search" type="search" autocomplete="off" placeholder="Food name or barcode" spellcheck="false"><button id="recipe-camera" type="button" title="Scan barcode">Scan</button></div></div>
@@ -3410,9 +3453,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const link=compose.querySelector('#recipe-stay-linked');if(link)link.checked=!!restored.linked;
       }
       nameField.addEventListener('blur',()=>{nameField.value=foodCapitalCase(nameField.value);});
-      if(editing)nameField.addEventListener('input',()=>{
-        compose.querySelector('#recipe-record').textContent='Record serving of '+(foodCapitalCase(nameField.value)||existing.name);
-      });
+      
       const picker=compose.querySelector('#recipe-item-search');
       const suggestions=compose.querySelector('#recipe-pick-list');
       const lines=compose.querySelector('#recipe-lines');
@@ -3427,13 +3468,31 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         }
         return true;
       };
+      const yieldHost=compose.querySelector('#recipe-yield'),measureHost=compose.querySelector('#recipe-measures');
+      const originalYield=restored?.recipeYield||existing?.recipeYield||{quantity:existing?.totalWeight||1,unit:existing?'g':'Serving'};
+      const yieldRow=appendMeasureRow(originalYield.unit,originalYield.quantity,yieldHost);
+      yieldRow.querySelector('.measure-remove').hidden=true;yieldRow.querySelector('.food-measure-unit').hidden=true;
+      const yieldName=yieldRow.querySelector('.measure-name'),yieldQuantity=yieldRow.querySelector('.measure-grams');
+      const readYield=()=>({quantity:Number(yieldQuantity.value),unit:yieldName.value.trim()});
+      function readMeasures(){
+        const measures=[...measureHost.querySelectorAll('.food-measure-row')].map(row=>({label:row.querySelector('.measure-name').value.trim(),amount:Number(row.querySelector('.measure-grams').value)}));
+        if(!readYield().unit||!Number.isFinite(readYield().quantity)||!(readYield().quantity>0)||!measures.length||measures.some(m=>!m.label||!Number.isFinite(m.amount)||!(m.amount>0))||new Set(measures.map(m=>m.label)).size!==measures.length)throw new Error('Enter a valid yield and distinct serving measures.');
+        return measures;
+      }
+      const addRecipeMeasure=(name='',amount='')=>appendMeasureRow(name,amount,measureHost,measure=>{try{if(measure)recordFdm(draftedRecipe(),measure);}catch(error){alert.textContent=error.message;}},yieldName.value);
+      const initialMeasures=restored?.measures||existing?.measures||[];
+      for(const m of initialMeasures)addRecipeMeasure(m.label,m.amount);
+      if(!initialMeasures.length)addRecipeMeasure(originalYield.unit,existing?originalYield.quantity:1);
+      compose.querySelector('#recipe-add-measure').onclick=()=>addRecipeMeasure();
+      const updateYieldUnits=()=>measureHost.querySelectorAll('.food-measure-unit').forEach(node=>node.textContent=yieldName.value);
+      yieldName.addEventListener('input',updateYieldUnits);yieldName.addEventListener('change',()=>{updateYieldUnits();recalculate();});yieldQuantity.addEventListener('input',recalculate);
       const numberText=(n)=>nutrientText(n);
       function recalculate(){
         if(!draft.length){summary.textContent='Add ingredients below to build this '+label+'.';return;}
         try{
-          const values=nutritionOf({id:draftId,type,components:draft});
+          const values=nutritionOf({id:draftId,type,components:draft,recipeYield:readYield()});
           const v=values.totals;
-          summary.innerHTML=`<div class="recipe-total-heading">${type} totals</div>${fdmNutrientCards(v)}<div class="recipe-total-meta">${values.estimatedWeight?'Approx. ':''}Weight: ${numberText(values.weight)} g · Water: ${numberText(values.waterMl)} mL</div>`;
+          summary.innerHTML=`<div class="recipe-total-heading">${type} totals</div>${fdmNutrientCards(v)}<div class="recipe-total-meta">${values.estimatedWeight?'Approx. ':''}Yield basis: ${numberText(values.weight)} ${readYield().unit==='mL'?'mL':'g'} · Water: ${numberText(values.waterMl)} mL</div>`;
           summary.classList.remove('is-error');
         }catch(error){summary.textContent=error.message;summary.classList.add('is-error');}
       }
@@ -3454,7 +3513,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           });
           const number=document.createElement('input');number.type='number';number.min='0.001';number.step='any';number.inputMode='decimal';number.setAttribute('aria-label','Quantity of '+item.name);number.value=row.quantity;
           const unit=document.createElement('select');unit.setAttribute('aria-label','Measurement for '+item.name);
-          const options=[{value:'base',label:item.baseUnit==='mL'?'mL':'g'}];
+          const options=[{value:'base',label:unitOf(item)}];
           if(isRecipe(item))options.push({value:'whole',label:'Whole '+item.type.toLowerCase()});
           for(const m of (item.measures||[]))options.push({value:'measure:'+m.label,label:measureOption(m,item)});
           for(const opt of options){const element=document.createElement('option');element.value=opt.value;element.textContent=opt.label;unit.append(element);}
@@ -3475,7 +3534,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       function addIngredient(item){
         if(!eligible(item)){alert.textContent='This item cannot be used here.';return;}
-        draft.push({key:newFoodId(),itemId:item.id,quantity:isRecipe(item)?1:100,unit:isRecipe(item)?'whole':'base'});
+        draft.push({key:newFoodId(),itemId:item.id,quantity:item.defaultMeasure||isRecipe(item)?1:100,unit:item.defaultMeasure?'measure':isRecipe(item)?'whole':'base',...(item.defaultMeasure?{measureLabel:item.defaultMeasure}:{})});
         recipeSearch.clear();renderLines();
       }
       // Choosing an external reference or adding a new Food Item opens the exact
@@ -3487,13 +3546,13 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       function snapshotRecipe(){return {type,existing,id:draftId,name:nameField.value,
         favorite:compose.querySelector('#recipe-favourite').checked,linked:!!compose.querySelector('#recipe-stay-linked')?.checked,
-        components:copyRecipeRows(draft),search:picker.value,scroll:entryContent.scrollTop};}
+        components:copyRecipeRows(draft),recipeYield:readYield(),measures:[...measureHost.querySelectorAll('.food-measure-row')].map(row=>({label:row.querySelector('.measure-name').value,amount:row.querySelector('.measure-grams').value})),search:picker.value,scroll:entryContent.scrollTop};}
       const recipeSearch=attachFoodSearch({searchInput:picker,resultContainer:suggestions,
         scanButton:compose.querySelector('#recipe-camera'),scanContainer:compose,accept:eligible,
         onPick:chooseNewIngredient,onCreate:item=>chooseNewIngredient(item,'manual')});
       compose.querySelector('#recipe-back').addEventListener('click',backLibraryView);
       if(editing){
-        compose.querySelector('#recipe-record').addEventListener('click',()=>recordRecipeDraft());
+
         compose.querySelector('#recipe-delete').addEventListener('click',()=>{
           if(itemIsUsed(existing.id)){alert.textContent='This recipe is used by another saved recipe. Remove those references first.';return;}
           if(!confirm('Remove '+existing.name+' from your library?'))return;
@@ -3503,7 +3562,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         });
       }
       const draftedRecipe=()=>({...(existing||{}),id:draftId,name:foodCapitalCase(nameField.value)||existing?.name||'',
-        type,linked:false,parentId:null,components:copyRecipeRows(draft)});
+        type,linked:false,parentId:null,components:copyRecipeRows(draft),recipeYield:readYield(),measures:readMeasures(),defaultMeasure:readMeasures()[0].label});
       const recordRecipeDraft=()=>{
         try{nutritionOf(draftedRecipe());recordFdm(draftedRecipe());}
         catch(error){alert.textContent=error.message;}
@@ -3514,7 +3573,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const isLinked=!!originalParent&&!!compose.querySelector('#recipe-stay-linked')?.checked;
         return foodCapitalCase(nameField.value)!==existing.name||
           !!compose.querySelector('#recipe-favourite').checked!==!!existing.favorite||
-          isLinked!==!!existing.linked||
+          isLinked!==!!existing.linked||JSON.stringify(readYield())!==JSON.stringify(existing.recipeYield)||JSON.stringify(readMeasures())!==JSON.stringify(existing.measures||[])||
           JSON.stringify(draft.map(({itemId,quantity,unit,measureLabel,key})=>({itemId,quantity,unit,measureLabel:measureLabel||'',key})))!==
           JSON.stringify(original.map(({itemId,quantity,unit,measureLabel,key})=>({itemId,quantity,unit,measureLabel:measureLabel||'',key})));
       };
@@ -3524,9 +3583,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         // duplicate recipe editor is needed: this draft already has its values.
         const parent=asNew?existing:(originalParent&&compose.querySelector('#recipe-stay-linked')?.checked?originalParent:null);
         const linked=!!parent;
-        const saved={...(existing||{}),id:recipeId,name,type,approved:true,brand:'',barcode:'',baseUnit:'g',source:'User recipe',
+        const saved={...(existing||{}),id:recipeId,name,type,approved:true,brand:'',barcode:'',baseUnit:readYield().unit==='mL'?'mL':'g',source:'User recipe',
           favorite:!!compose.querySelector('#recipe-favourite').checked,
-          measures:existing?.measures||[],
+          recipeYield:readYield(),measures:readMeasures(),defaultMeasure:readMeasures()[0].label,
           savedAt:new Date().toISOString(),linked,parentId:linked?parent.id:null};
         delete saved.recents;
         if(linked){
@@ -3571,7 +3630,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!draft.length){alert.textContent='Add at least one ingredient.';picker.focus();return;}
         const duplicateName=approvedFoods.some(x=>x.id!==draftId&&x.type===type&&x.name.toLowerCase()===name.toLowerCase());
         if(duplicateName){alert.textContent='A '+label+' with that name already exists.';nameField.focus();return;}
-        try{nutritionOf({id:draftId,type,components:draft});}catch(error){alert.textContent=error.message;return;}
+        try{readMeasures();nutritionOf({id:draftId,type,components:draft,recipeYield:readYield()});}catch(error){alert.textContent=error.message;return;}
         recipeSave.submit({
           needsChoice:editing&&recipeChanged(),
           offer:confirmUpdate=>offerFdmSaveActions(type,{
@@ -3593,10 +3652,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       return {addIngredient,snapshotRecipe};
     }
 
-    function appendMeasureRow(label='',amount=''){
+    function appendMeasureRow(label='',amount='',host=document.getElementById('food-measures'),onRecord=null,suffixOverride=null){
       const row=document.createElement('div');row.className='food-measure-row';
-      const suffix=document.getElementById('food-base-unit')?.value==='mL'?'mL':'g';
-      row.innerHTML=`<div class="measure-picker"><input class="measure-name" aria-label="Familiar unit name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${safe(label)}"><button class="measure-toggle" type="button" aria-label="Show measure types" aria-expanded="false">▾</button><div class="measure-options" role="listbox" hidden></div></div><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one familiar unit" type="number" min="0.01" step="any" inputmode="decimal" value="${safe(amount)}"><span class="food-measure-unit">${suffix}</span></span><button class="measure-remove" type="button" aria-label="Remove measure">×</button>`;
+      const suffix=suffixOverride||(document.getElementById('food-base-unit')?.value==='mL'?'mL':'g');
+      row.innerHTML=`<div class="measure-picker"><input class="measure-name" aria-label="Serving measure name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${safe(label)}"><button class="measure-toggle" type="button" aria-label="Show measure types" aria-expanded="false">▾</button><div class="measure-options" role="listbox" hidden></div></div><span class="food-measure-amount"><input class="measure-grams" aria-label="${suffix} in one serving measure" type="number" min="0.01" step="any" inputmode="decimal" value="${safe(amount)}"><span class="food-measure-unit">${suffix}</span></span><button class="measure-remove" type="button" aria-label="Remove measure">×</button>`;
       const picker=row.querySelector('.measure-picker'),field=picker.querySelector('.measure-name'),toggle=picker.querySelector('.measure-toggle'),options=picker.querySelector('.measure-options');
       let filter='';
       function setOpen(open){
@@ -3605,7 +3664,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       picker.refreshOptions=()=>{
         if(options.hidden)return;
-        const names=(window.PieChartDB?.state.measureTypes||[]).filter(name=>name.toLocaleLowerCase().includes(filter));
+        const names=[...new Set(['g','mL',...(window.PieChartDB?.state.measureTypes||[])])].filter(name=>name.toLocaleLowerCase().includes(filter));
         options.replaceChildren(...names.map(name=>{
           const button=document.createElement('button');button.type='button';button.className='measure-option';button.setAttribute('role','option');button.setAttribute('aria-selected',String(field.value===name));button.textContent=name;
           button.addEventListener('click',()=>{field.value=name;field.dispatchEvent(new Event('change',{bubbles:true}));setOpen(false);});return button;
@@ -3623,7 +3682,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(event.key==='Enter'&&event.target===field&&!options.hidden){event.preventDefault();setOpen(false);}
       });
       row.querySelector('.measure-remove').addEventListener('click',()=>row.remove());
-      document.getElementById('food-measures').append(row);
+      if(onRecord){const b=document.createElement('button');b.type='button';b.className='entry-affirm measure-record';b.textContent='Record';b.onclick=()=>onRecord(field.value.trim());row.insertBefore(b,row.querySelector('.measure-remove'));}
+      host.append(row);return row;
     }
     function openFoodReview(item,isLocal,onSaved=null,snapshotRecipe=null,scanRestore=null){
       // Use a private draft. OCR edits and Back must never mutate an approved record.
@@ -3651,24 +3711,15 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         return brand&&normalized.toLocaleLowerCase('en-NZ').startsWith((brand+' ').toLocaleLowerCase('en-NZ'))
           ?brand+normalized.slice(brand.length):normalized;
       }
-      review.innerHTML=`${isLocal?`<button class="food-record-action" id="food-record-serving" type="button">Record serving of ${safe(initialFoodName)}</button>`:''}<div class="food-field-grid">
+      review.innerHTML=`<div class="food-field-grid">
           <div class="food-field wide"><label for="food-name">Food name</label><input required id="food-name" maxlength="160" value="${safe(initialFoodName)}"></div>
-          <div class="food-preferences-row wide">
-            <label class="form-toggle"><input type="checkbox" id="food-favourite" ${item.favorite?'checked':''}> Favourite</label>
-            <div class="food-water-allocation" id="food-water-allocation">
-              <label class="form-toggle food-water-toggle"><input type="checkbox" id="food-counts-as-water"> Counts towards water intake</label>
-              <div id="food-water-controls" hidden>
-                <label for="food-water-percent">Percentage of remaining mass counted as water</label>
-                <div class="food-water-number"><input type="number" id="food-water-percent" min="0" max="100" step="any" inputmode="decimal" value="100"><span>%</span></div>
-                <output id="food-water-preview" aria-live="polite"></output>
-              </div>
-            </div>
-          </div>
-          <div class="food-field wide"><label>Familiar measures</label><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
-          <div class="food-field"><label for="food-barcode">Barcode</label><input id="food-barcode" maxlength="40" value="${safe(item.barcode||'')}"></div>
-          <div class="food-field"><label for="food-base-unit">Values per 100</label><select id="food-base-unit"><option value="g">Grams</option><option value="mL">Millilitres</option></select></div>
+          <label class="fdm-star" aria-label="Favourite"><input type="checkbox" id="food-favourite" ${item.favorite?'checked':''}><span>★</span></label>
+          <div class="food-field wide fdm-measures"><label>Default serving measure</label><div id="food-measures" class="food-measures"></div><button type="button" id="food-add-measure" class="food-secondary-action">+ Add measure</button></div>
+          <div class="food-field"><label for="food-base-unit">Nutrients measured in</label><select id="food-base-unit" hidden><option value="g">Grams</option><option value="mL">mL</option></select><div class="fdm-water-toggle fdm-unit-toggle"><button type="button" data-base-unit="g">Grams</button><button type="button" data-base-unit="mL">mL</button></div></div>
+          <div class="food-field"><label>Counts towards water intake</label><div class="fdm-water-toggle"><input type="checkbox" id="food-counts-as-water" aria-label="Counts towards water intake"><label for="food-counts-as-water" class="fdm-water-off">Off</label><label for="food-counts-as-water" class="fdm-water-on">On</label><div id="food-water-controls" hidden><input type="number" id="food-water-percent" min="0" max="100" step="any" inputmode="decimal" value="100" aria-label="Water allocation percentage"><span>%</span></div><output id="food-water-preview" hidden></output></div></div>
         </div>
         ${reviewNameWarning}
+        <div class="fdm-nutrient-heading">Macro Nutrient Ave Quantity per 100 <span id="food-nutrient-unit">g</span></div>
         ${fdmNutrientCards(item.values,{editable:true})}
         <div class="food-fibre-reference" id="food-fibre-reference" role="status" aria-live="polite"></div>
         <div class="food-field">
@@ -3682,17 +3733,17 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           </div>
         </div>
 
+        <div class="food-field fdm-barcode"><label for="food-barcode">Barcode</label><div class="food-lookup-controls" data-barcode-row><input id="food-barcode" maxlength="40" value="${safe(item.barcode||'')}"><button type="button" id="food-capture-barcode">Scan</button></div></div>
         ${item.sourceUrl&&/^https:\/\/(?:world\.openfoodfacts\.org\/product\/|www\.foodcomposition\.co\.nz\/search\/|www\.foodstandards\.gov\.au\/science-data\/|fdc\.nal\.usda\.gov\/food-details\/)/.test(item.sourceUrl)?`<p class="food-source-credit"><a href="${safe(item.sourceUrl)}" target="_blank" rel="noopener">Original source</a></p>`:''}
         <p class="food-alert" id="food-alert" role="alert"></p>
         ${isLocal?'<button class="food-secondary-action" id="food-remove" type="button">Remove from my library</button>':''}
         <div class="food-review-actions"><button class="entry-cancel" id="food-back" type="button">Back</button><button class="entry-affirm" id="food-approve" type="submit">${isLocal?'Save changes':'Add to library'}</button></div>`;
       document.getElementById('food-base-unit').value=item.baseUnit||'g';
-      document.getElementById('food-base-unit').addEventListener('change',()=>refreshFoodMeasureUnits(review));
+      document.getElementById('food-capture-barcode').onclick=()=>scanBarcode(code=>{document.getElementById('food-barcode').value=code;},message=>{document.getElementById('food-alert').textContent=message;},review);
+      const syncNutrientUnit=()=>refreshFoodMeasureUnits(review);syncNutrientUnit();for(const b of review.querySelectorAll('[data-base-unit]'))b.onclick=()=>{const field=document.getElementById('food-base-unit');field.value=b.dataset.baseUnit;field.dispatchEvent(new Event('change',{bubbles:true}));};document.getElementById('food-base-unit').addEventListener('change',syncNutrientUnit);
+      
       document.getElementById('food-name').addEventListener('blur',e=>{e.target.value=reviewFoodName(e.target.value);});
-      review.refreshRecordTitle=isLocal?()=>{
-        review.querySelector('#food-record-serving').textContent='Record serving of '+(reviewFoodName(review.querySelector('#food-name').value)||initialFoodName);
-      }:null;
-      if(isLocal)document.getElementById('food-name').addEventListener('input',review.refreshRecordTitle);
+      review.refreshRecordTitle=null;
       // Percentage of the mass remaining after listed nutrients. Unchecked => zero.
       // Water itself defaults to 100% for older records or newly named Water items.
       const waterCheckbox=document.getElementById('food-counts-as-water');
@@ -3781,7 +3832,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(!edited.length&&!(parsed.uncertainFields||[]).length){
           photoStatus.classList.add('is-error');photoStatus.textContent='No reliable nutrient values were found. Try a sharper photograph or enter the values manually.';return;
         }
-        document.getElementById('food-base-unit').value=parsed.baseUnit;
+        document.getElementById('food-base-unit').value=parsed.baseUnit;refreshFoodMeasureUnits(review);
         if(edited.length)item.source='Product label (photo OCR)';
         updateWaterPreview();
         refreshDisplayedCalories();
@@ -3992,9 +4043,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       document.getElementById('food-name').addEventListener('input',invalidateFibreEstimate);
       document.getElementById('food-base-unit').addEventListener('change',invalidateFibreEstimate);
       refreshMeasureTypes();
-      for(const m of item.measures||[])appendMeasureRow(m.label,m.amount);
-      if(!isLocal&&!item.measures?.length)appendMeasureRow();
-      document.getElementById('food-add-measure').addEventListener('click',()=>appendMeasureRow());
+      const addFoodMeasure=(label='',amount='')=>appendMeasureRow(label,amount,document.getElementById('food-measures'),measure=>{const draft=collectFoodDraft();if(draft&&measure)recordFdm(draft,measure);});
+      for(const m of item.measures||[])addFoodMeasure(m.label,m.amount);
+      if(!item.measures?.length)addFoodMeasure(isLocal?(item.baseUnit||'g'):'',isLocal?100:'');
+      document.getElementById('food-add-measure').addEventListener('click',()=>addFoodMeasure());
       document.getElementById('food-back').addEventListener('click',backLibraryView);
       // NZ/Australian labels commonly publish energy in kJ. Let users edit either unit.
       // Do not round-trip through the display: the last explicitly entered unit wins.
@@ -4015,9 +4067,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       });
       // Record the currently edited values, not an older shared Food Item snapshot.
       // Validation happens in collectFoodDraft, shared with the Save flow below.
-      if(isLocal)document.getElementById('food-record-serving').addEventListener('click',()=>{
-        const draft=collectFoodDraft();if(draft)recordFdm(draft);
-      });
+
       if(isLocal)document.getElementById('food-remove').addEventListener('click',()=>{
         if(itemIsUsed(item.id)){document.getElementById('food-alert').textContent='This food is used in a saved Dish or Meal. Remove those references first.';return;}
         if(!confirm('Remove '+item.name+' from your food library?'))return;
@@ -4070,11 +4120,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const measures=[];
         for(const row of document.querySelectorAll('#food-measures .food-measure-row')){
           const label=row.querySelector('.measure-name').value.trim();const amountText=row.querySelector('.measure-grams').value.trim();
-          if(!label&&!amountText)continue;
+          if(!label&&!amountText&&row!==row.parentElement.firstElementChild)continue;
           const amount=Number(amountText);
           if(!label||!amountText||!Number.isFinite(amount)||amount<=0){alert.textContent='Each familiar unit needs a name and the amount in one unit.';return null;}
           measures.push({label,amount});
         }
+        if(!measures.length||new Set(measures.map(m=>m.label)).size!==measures.length){alert.textContent='Enter a default serving measure and distinct measure names.';return null;}
         const duplicate=approvedFoods.find(x=>x.id!==item.id&&((barcode&&x.barcode===barcode)||foodNameWithBrand(x).toLocaleLowerCase('en-NZ')===name.toLocaleLowerCase('en-NZ')));
         if(duplicate){alert.textContent='This item is already in your library. Choose it from the library results to edit.';return null;}
         // Provenance is retained internally, not exposed as a compulsory field.
@@ -4082,7 +4133,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const source=String(item.source||src||'Manual entry').trim()||'Manual entry';
         const saved={...item,id:isLocal?item.id:(crypto.randomUUID?.()||'f-'+Date.now()+'-'+Math.random().toString(36).slice(2)),
           approved:true,type:item.type||'Food Item',name,brand,barcode,baseUnit:document.getElementById('food-base-unit').value,
-          values,origins,source,measures,fibreEstimate:fibreEstimate&&values.fibre===fibreEstimate.value?fibreEstimate:null,
+          values,origins,source,measures,defaultMeasure:measures[0]?.label||'',fibreEstimate:fibreEstimate&&values.fibre===fibreEstimate.value?fibreEstimate:null,
           favorite:!!document.getElementById('food-favourite').checked,
           waterRemainderPercent,carbsIncludeFibre:item.carbsIncludeFibre??/^USDA\b/i.test(source),
           savedAt:new Date().toISOString()};
@@ -5326,7 +5377,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.127" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.127"></script>
+<script src="piechart-updates.js?v=0.1.128" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.128"></script>
 </body>
 </html>

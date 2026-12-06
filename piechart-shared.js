@@ -44,7 +44,7 @@
     if(label===null)return null;
     const measure=(item?.measures||[]).find(m=>m.label===label);
     if(!measure)return null;
-    const amount=Number(measure.amount);
+    const amount=Number(measure.amount)*(item.recipeYield&&Number.isFinite(recipeWeight)?recipeWeight/Number(item.recipeYield.quantity):1);
     return Number.isFinite(amount)&&amount>0?n*amount:null;
   };
   // Read only the current account's existing consumption records. The most

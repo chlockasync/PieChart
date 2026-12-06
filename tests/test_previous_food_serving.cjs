@@ -19,3 +19,19 @@ test('removed measure, changed base unit, or invalid quantity cannot be silently
  assert.equal(previousFoodServing({...item,baseUnit:'g'},[recent]),null);
  assert.equal(previousFoodServing(item,[{...recent,quantity:0}]),null);
 });
+test('recipe yield divides a batch into named measures while preserving legacy recipes',()=>{
+ const {servingAmount}=window.PieChartShared;
+ const recipe={type:'Dish',recipeYield:{quantity:6,unit:'Muffin'},measures:[{label:'Muffin',amount:1},{label:'Pair',amount:2}]};
+ assert.equal(servingAmount(recipe,1,'measure:Muffin',420),70);
+ assert.equal(servingAmount(recipe,2,'measure:Pair',420),280);
+ assert.equal(servingAmount(recipe,1,'whole',420),420);
+ assert.equal(servingAmount({...recipe,recipeYield:undefined},1,'measure:Pair',420),2);
+});
+test('measured output supports gram and millilitre servings',()=>{
+ const {servingAmount}=window.PieChartShared;
+ for(const unit of ['g','mL']){
+  const recipe={type:'Dish',recipeYield:{quantity:500,unit},measures:[{label:'Cup',amount:125}]};
+  assert.equal(servingAmount(recipe,2,'measure:Cup',500),250);
+  assert.equal(servingAmount(recipe,75,'base',500),75);
+ }
+});
