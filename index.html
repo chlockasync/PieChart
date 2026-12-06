@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#fffaf2">
-  <title>Jules Berne's Pie Chart — v0.1.136</title>
+  <title>Jules Berne's Pie Chart — v0.1.137</title>
   <link rel="manifest" href="manifest.webmanifest">
   <style>
-/* Jules Berne's Pie Chart — single visual system, v0.1.136.
+/* Jules Berne's Pie Chart — single visual system, v0.1.137.
    The home screen is one eight-series chart with an integrated right legend.
    No historical overrides or per-version CSS patches. */
 :root {
@@ -582,6 +582,8 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
 .fdm-measures{padding:16px 0 22px;border-bottom:1px solid #dfe7ef;margin-bottom:8px}
 .fdm-measures .food-measure-row{grid-template-columns:22px 22px minmax(82px,0.8fr) minmax(0,1.2fr) 64px;align-items:center;gap:4px}
 .fdm-measures .food-measure-amount{display:contents}
+.fdm-measures .food-measure-amount[hidden]{display:none}
+.fdm-measures .food-measure-row.is-physical .measure-picker{grid-column:3/5}
 .food-measure-unit{display:none}
 #food-measures .food-measure-row{grid-template-columns:22px 22px minmax(0,1fr) minmax(100px,1fr) 64px}
 .fdm-measures .measure-picker .measure-name{padding-left:5px;padding-right:22px}
@@ -718,12 +720,12 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   </main>
 
 
-<script src="activity-math.js?v=0.1.136"></script><script src="calorie-budget.js?v=0.1.136"></script>
-<script src="piechart-shared.js?v=0.1.136"></script>
-<script src="piechart-entry-flows.js?v=0.1.136"></script>
-<script src="piechart-fdm-flows.js?v=0.1.136"></script>
-<script src="piechart-chart-data.js?v=0.1.136"></script>
-<script>/* PieChart v0.1.136 — historical data preparation separated from graph drawing. */
+<script src="activity-math.js?v=0.1.137"></script><script src="calorie-budget.js?v=0.1.137"></script>
+<script src="piechart-shared.js?v=0.1.137"></script>
+<script src="piechart-entry-flows.js?v=0.1.137"></script>
+<script src="piechart-fdm-flows.js?v=0.1.137"></script>
+<script src="piechart-chart-data.js?v=0.1.137"></script>
+<script>/* PieChart v0.1.137 — historical data preparation separated from graph drawing. */
 (() => {
   'use strict';
   // All chart data comes from private member records; blank days remain blank.
@@ -2120,7 +2122,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
     if(window[globalName])return Promise.resolve(window[globalName]);
     if(!referenceScripts.has(file)){
       const task=new Promise((resolve,reject)=>{
-        const script=document.createElement('script');script.src='./'+file+'?v=0.1.136';
+        const script=document.createElement('script');script.src='./'+file+'?v=0.1.137';
         script.onload=()=>{if(window[globalName])resolve(window[globalName]);else reject(new Error('Could not initialise '+file));};
         script.onerror=()=>{script.remove();reject(new Error('Could not load '+file));};
         document.head.append(script);
@@ -2524,16 +2526,20 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       ...(item.measures||[]).filter(m=>Number(m.amount)>0).map(m=>({key:'measure:'+m.label,label:measureOption(m,item)}))];
     const previous=recipe?null:window.PieChartShared.previousFoodServing(item,db.state.foodEntries||[]);
     const selectedMeasure=item.measures?.find(m=>m.label===directMeasure);
-    const physicalDirect=!!selectedMeasure&&(!recipe?selectedMeasure.label===unitOf(item):selectedMeasure.unit==='g');
+    const physicalDirect=!!selectedMeasure&&window.PieChartShared.isPhysicalMeasure(recipe?(selectedMeasure.unit||item.recipeYield?.unit):selectedMeasure.label);
+    if(physicalDirect&&(recipe?(selectedMeasure.unit||item.recipeYield?.unit):selectedMeasure.label)!==unitOf(item)){
+      showEntry('Cannot record food','<p>The serving unit must match the nutrition measurement basis.</p><button type="button" id="food-record-close" class="entry-cancel">Back</button>');
+      document.getElementById('food-record-close').onclick=backEntry;return;
+    }
     const initialUnit=physicalDirect?'base':directMeasure?'measure:'+directMeasure:previous?.unit||(item.defaultMeasure&&(item.measures||[]).some(m=>m.label===item.defaultMeasure)?'measure:'+item.defaultMeasure:(recipe?'whole':'base'));
-    const initialQuantity=physicalDirect?Number(selectedMeasure.amount):directMeasure?1:previous?.quantity??(item.defaultMeasure||recipe?1:100);
+    const initialQuantity=physicalDirect?(previous?.unit==='base'?previous.quantity:(Number(selectedMeasure.amount)>1?Number(selectedMeasure.amount):100)):directMeasure?1:previous?.quantity??(item.defaultMeasure||recipe?1:100);
     const recordedQuantity=()=>directMeasure&&!physicalDirect?window.PieChartShared.directServingQuantity(item,approvedFoods.find(x=>x.id===item.id),directMeasure):Number(quantityInput.value);
     showEntry('Record '+(item.type||'Food Item'),`<form class="entry-form" id="food-record-form">
       <strong>${safe(item.name)}</strong>
       <label for="food-record-quantity">Quantity</label>
       <input id="food-record-quantity" type="number" inputmode="decimal" min="0.01" step="any" value="${initialQuantity}" required>
       <label for="food-record-unit">Unit</label>
-      <select id="food-record-unit">${units.map(u=>`<option value="${safe(u.key)}" ${u.key===initialUnit?'selected':''}>${safe(u.label)}</option>`).join('')}</select>
+      <select id="food-record-unit">${(physicalDirect?units.filter(u=>u.key==='base'):units).map(u=>`<option value="${safe(u.key)}" ${u.key===initialUnit?'selected':''}>${safe(u.label)}</option>`).join('')}</select>
       <p class="entry-note" id="food-record-preview"></p>
       <p class="food-alert" id="food-record-alert" role="alert"></p>
       <div class="entry-actions"><button type="button" id="food-record-cancel" class="entry-cancel">Cancel</button><button type="submit" class="entry-affirm">Record</button></div>
@@ -2587,7 +2593,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         if(directMeasure)dismissEntry();else backEntry();
       }catch(error){alert.textContent=error.message;}
     });
-    if(directMeasure)form.requestSubmit();
+    if(directMeasure&&!physicalDirect)form.requestSubmit();
   }
   function diaryUnit(entry){
     if(entry.unit==='whole')return entry.type==='Dish'?'dish':'meal';
@@ -3477,7 +3483,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         const rows=[...measureHost.querySelectorAll('.food-measure-row')];
         const used=new Set();
         const measures=rows.map(row=>{
-          const unit=row.querySelector('.measure-name').value.trim(),amount=Number(row.querySelector('.measure-grams').value);
+          const unit=row.querySelector('.measure-name').value.trim(),amount=row.servingAmount();
           let label=row.dataset.measureKey||unit;
           if(used.has(label))label=unit+' ('+amount+')';
           let n=2;while(used.has(label))label=unit+' ('+amount+'; '+n+++')';
@@ -3553,7 +3559,10 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
       }
       function addIngredient(item){
         if(!eligible(item)){alert.textContent='This item cannot be used here.';return;}
-        draft.push({key:newFoodId(),itemId:item.id,quantity:item.defaultMeasure||isRecipe(item)?1:100,unit:item.defaultMeasure?'measure':isRecipe(item)?'whole':'base',...(item.defaultMeasure?{measureLabel:item.defaultMeasure}:{})});
+        const defaultMeasure=item.measures?.find(m=>m.label===item.defaultMeasure);
+        const physicalUnit=defaultMeasure&&(isRecipe(item)?(defaultMeasure.unit||item.recipeYield?.unit):defaultMeasure.label);
+        const physical=window.PieChartShared.isPhysicalMeasure(physicalUnit)&&physicalUnit===unitOf(item);
+        draft.push({key:newFoodId(),itemId:item.id,quantity:physical?100:item.defaultMeasure||isRecipe(item)?1:100,unit:physical?'base':item.defaultMeasure?'measure':isRecipe(item)?'whole':'base',...(!physical&&item.defaultMeasure?{measureLabel:item.defaultMeasure}:{})});
         recipeSearch.clear();renderLines();
       }
       // Choosing an external reference or adding a new Food Item opens the exact
@@ -3737,7 +3746,21 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         });
       }
       const foodMeasure=host.id==='food-measures';
-      attachFdmQuantityPicker(row.querySelector('.measure-grams'),foodMeasure?row.querySelector('.food-measure-unit'):null);
+      const amountField=row.querySelector('.measure-grams'),amountBox=row.querySelector('.food-measure-amount');
+      attachFdmQuantityPicker(amountField,foodMeasure?row.querySelector('.food-measure-unit'):null);
+      // Preserve old named-measure multipliers for recipes already referencing them.
+      // The selected physical unit itself is a base-unit recording, not a serving size.
+      let initialLabel=label,initialAmount=Number(amount);
+      row.restoreServingReference=(name,value)=>{initialLabel=name;initialAmount=Number(value);};
+      row.servingAmount=()=>onRecord&&window.PieChartShared.isPhysicalMeasure(field.value.trim())
+        ?window.PieChartShared.physicalMeasureStoredAmount(field.value.trim(),initialLabel,initialAmount):Number(amountField.value);
+      row.refreshServingQuantity=()=>{
+        const hide=!!onRecord&&window.PieChartShared.isPhysicalMeasure(field.value.trim());
+        amountBox.hidden=hide;row.classList.toggle('is-physical',hide);
+      };
+      field.addEventListener('input',row.refreshServingQuantity);
+      field.addEventListener('change',row.refreshServingQuantity);
+      row.refreshServingQuantity();
       if(!foodMeasure)row.insertBefore(row.querySelector('.food-measure-amount'),picker);
       host.append(row);return row;
     }
@@ -4107,6 +4130,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
           const qty=row.querySelector('.measure-grams');
           qty.value=m.rawQuantity!==undefined&&m.rawUnitAmount!==undefined&&m.rawUnitAmount!==''?String(Number(m.rawQuantity)*Number(m.rawUnitAmount)):m.amount;
           qty.dispatchEvent(new Event('input',{bubbles:true}));
+          const original=item.measures?.find(x=>x.label===m.label);
+          if(original)row.restoreServingReference(original.label,original.amount);
+          row.refreshServingQuantity();
         };
         return row;
       };
@@ -4187,8 +4213,9 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
         for(const row of document.querySelectorAll('#food-measures .food-measure-row')){
           const label=row.querySelector('.measure-name').value.trim();const amountText=row.querySelector('.measure-grams').value.trim();
           if(!label&&!amountText&&row!==row.parentElement.firstElementChild)continue;
-          const amount=Number(amountText);
-          if(!label||!amountText||!Number.isFinite(amount)||amount<=0){alert.textContent='Each familiar unit needs a name and the amount in one unit.';return null;}
+          const amount=row.servingAmount();
+          if(window.PieChartShared.isPhysicalMeasure(label)&&label!==document.getElementById('food-base-unit').value){alert.textContent='The serving unit must match the nutrition measurement basis.';return null;}
+          if(!label||(!window.PieChartShared.isPhysicalMeasure(label)&&!amountText)||!Number.isFinite(amount)||amount<=0){alert.textContent='Each familiar unit needs a name and the amount in one unit.';return null;}
           measures.push({label,amount});
         }
         if(!measures.length||new Set(measures.map(m=>m.label)).size!==measures.length){alert.textContent='Enter a default serving measure and distinct measure names.';return null;}
@@ -5444,7 +5471,7 @@ button:focus-visible,input:focus-visible {outline:2px solid #5697e9;outline-offs
   handleFoodScanForeground();
 })();
 </script>
-<script src="piechart-updates.js?v=0.1.136" defer></script>
-<script type="module" src="piechart-db.js?v=0.1.136"></script>
+<script src="piechart-updates.js?v=0.1.137" defer></script>
+<script type="module" src="piechart-db.js?v=0.1.137"></script>
 </body>
 </html>

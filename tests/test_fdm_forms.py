@@ -98,6 +98,41 @@ with sync_playwright() as p:
     assert page.locator('#entry-backdrop').is_hidden()
     assert not page.evaluate('window.__writes.library')
     assert_clean(errors);print('PASS Food Item: changed draft -> Record, shared library untouched');page.close()
+    # Physical serving definitions hide the amount and require an explicit recording quantity.
+    page,errors=setup();open_item(page)
+    row=page.locator('#food-measures .food-measure-row').first
+    row.locator('.measure-name').fill('g')
+    assert row.locator('.measure-grams').is_hidden()
+    row.locator('.measure-record').click()
+    assert page.locator('#food-record-unit').input_value()=='base'
+    assert page.locator('#food-record-unit option').count()==1
+    assert not page.evaluate('window.__writes.record.length')
+    page.locator('#food-record-quantity').dblclick()
+    page.locator('#food-record-quantity').fill('47')
+    page.locator('#food-record-cancel').click()
+    assert row.locator('.measure-grams').is_hidden()
+    assert not page.evaluate('window.__writes.record.length')
+    row.locator('.measure-name').fill('Cracker')
+    assert row.locator('.measure-grams').is_visible()
+    row.locator('.measure-name').fill('g')
+    row.locator('.measure-record').click()
+    page.locator('#food-record-quantity').dblclick()
+    page.locator('#food-record-quantity').fill('47')
+    page.locator('#food-record-form button[type=submit]').click()
+    assert page.evaluate('window.__writes.record[0].payload.quantity')==47
+    assert page.evaluate('window.__writes.record[0].payload.measure') is None
+    assert page.locator('#entry-backdrop').is_hidden()
+    assert_clean(errors);page.close()
+    # Gram servings in recipes hide the serving amount, but not the recipe yield.
+    page,errors=setup();click_result(page,'Rice Bowl')
+    assert page.locator('#recipe-measures .measure-grams').first.is_hidden()
+    assert page.locator('#recipe-yield .measure-grams').is_visible()
+    page.locator('#recipe-measures .measure-record').first.click()
+    assert page.locator('#food-record-unit').input_value()=='base'
+    assert not page.evaluate('window.__writes.record.length')
+    page.locator('#food-record-cancel').click()
+    assert page.locator('#food-compose').is_visible()
+    assert_clean(errors);page.close()
     # Open directly from favourites, then request the real fibre estimator.
     page,errors=setup()
     assert page.evaluate('!window.PIE_AFCD_REFERENCE && !window.PIE_FIBRE_GROUP_ESTIMATOR')

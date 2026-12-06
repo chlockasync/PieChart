@@ -31,6 +31,8 @@
     // for the water-contribution estimate; this is not a density measurement.
     return round(remaining*waterPercent(item)/100);
   };
+  const isPhysicalMeasure=unit=>unit==='g'||unit==='mL';
+  const physicalMeasureStoredAmount=(unit,originalUnit,originalAmount)=>unit===originalUnit&&Number.isFinite(originalAmount)&&originalAmount>0?originalAmount:1;
   const servingAmount=(item,quantity,unit='base',recipeWeight=null,measureLabel='')=>{
     const n=Number(quantity);
     if(!Number.isFinite(n)||n<=0)return null;
@@ -86,7 +88,7 @@
     return servingSteps.reduce((nearest,n)=>Math.abs(n-value)<Math.abs(nearest-value)?n:nearest);
   };
   window.PieChartShared=Object.freeze({
-    snapServingQuantity,servingQuantityOptions,directServingQuantity,
+    snapServingQuantity,servingQuantityOptions,directServingQuantity,isPhysicalMeasure,physicalMeasureStoredAmount,
     round,kcalToKj,kjToKcal,localDay,validDay,
     isWaterFood,waterPercent,carbsIncludeFibre,waterPer100,servingAmount,previousFoodServing
   });

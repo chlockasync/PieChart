@@ -82,7 +82,10 @@ with sync_playwright() as p:
     page.locator('#entry-close').click()
     assert page.locator('#food-library-search').is_visible()
     page.locator('#diary-favourites-results .food-result').filter(has_text='Brown Rice').click()
+    assert page.locator('#food-measures .measure-grams').first.is_hidden()
     page.locator('#food-measures .measure-record').first.click()
+    assert page.locator('#food-record-quantity').is_visible()
+    page.locator('#food-record-form button[type=submit]').click()
     assert page.locator('#entry-backdrop').is_hidden()
     open_metric('calories')
     assert page.evaluate('window.__writes.food.length')==1

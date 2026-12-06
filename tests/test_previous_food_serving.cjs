@@ -72,3 +72,16 @@ test('recipe named yield and gram servings use distinct measurement bases',()=>{
  assert.equal(servingAmount(recipe,2,'measure:50g',420),100);
  assert.equal(directServingQuantity({...recipe,measures:[{label:'Each',amount:.5,unit:'Muffin'}]},recipe,'Each'),.5);
 });
+
+test('physical serving definitions retain legacy recipe multipliers only for the same unit',()=>{
+ const {isPhysicalMeasure,physicalMeasureStoredAmount,servingAmount}=window.PieChartShared;
+ assert.equal(isPhysicalMeasure('g'),true);
+ assert.equal(isPhysicalMeasure('mL'),true);
+ assert.equal(isPhysicalMeasure('Bottle'),false);
+ assert.equal(physicalMeasureStoredAmount('g','g',150),150);
+ assert.equal(physicalMeasureStoredAmount('g','Cracker',1.9),1);
+ assert.equal(physicalMeasureStoredAmount('mL','',NaN),1);
+ const item={type:'Food Item',baseUnit:'g',measures:[{label:'g',amount:150}]};
+ assert.equal(servingAmount(item,2,'measure:g'),300);
+ assert.equal(servingAmount(item,47,'base'),47);
+});
